@@ -1,0 +1,134 @@
+* {
+  box-sizing: border-box;
+}
+
+:root {
+  color-scheme: light;
+  font-family: "Trebuchet MS", Arial, sans-serif;
+  color: #23344b;
+  background: #eaf5fb;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  padding: 32px 16px;
+  background: radial-gradient(ellipse at top, #ffffff 0, #eaf5fb 65%);
+}
+
+.game-shell {
+  width: min(100%, 1000px);
+  margin: 0 auto;
+}
+
+.page-heading {
+  margin-bottom: 20px;
+  text-align: center;
+}
+
+.page-heading h1 {
+  margin: 2px 0 6px;
+  color: #61422f;
+  font-size: clamp(2.5rem, 8vw, 4rem);
+  line-height: 1;
+}
+
+.page-heading p {
+  margin: 8px 0 0;
+  font-size: 1.05rem;
+}
+
+.page-heading .eyebrow {
+  margin: 0;
+  color: #527b65;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.game-card {
+  overflow: hidden;
+  border: 4px solid #fff;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 14px 34px rgb(44 79 105 / 16%);
+}
+
+.game-toolbar {
+  display: flex;
+  min-height: 58px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  background: #fffdf6;
+}
+
+.game-toolbar p {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+button {
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 999px;
+  padding: 9px 15px;
+  color: #fff;
+  background: #527b65;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+}
+
+button:hover {
+  background: #3e654f;
+}
+
+button:focus-visible,
+a:focus-visible,
+canvas:focus-visible {
+  outline: 3px solid #e8a43a;
+  outline-offset: 3px;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #9cddf4;
+}
+
+.control-note,
+.guide-link {
+  margin: 14px 4px 0;
+  text-align: center;
+  line-height: 1.5;
+}
+
+.guide-link a {
+  color: #315d7a;
+  font-weight: 700;
+}
+
+@media (max-width: 560px) {
+  body {
+    padding: 22px 10px;
+  }
+
+  .game-toolbar {
+    align-items: flex-start;
+    padding: 10px;
+  }
+
+  .game-toolbar p {
+    font-size: 0.85rem;
+  }
+
+  button {
+    padding: 8px 11px;
+    font-size: 0.85rem;
+  }
+}
