@@ -1,10 +1,33 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <title>Superpup</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Help a little puppy run and jump to get home.">
+  <title>Superpup: A Tiny Puppy Adventure</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="game.js" defer></script>
 </head>
 <body>
-<p> A test of this page. Soon there will be a run'n jump mario style dog game here! </p>
+  <main class="game-shell">
+    <header class="page-heading">
+      <p class="eyebrow">A tiny platform game</p>
+      <h1>Superpup</h1>
+      <p>Help this little pup run and jump all the way home.</p>
+    </header>
+
+    <section class="game-card" aria-label="Superpup game">
+      <div class="game-toolbar">
+        <p id="game-status" role="status" aria-live="polite">Use the arrow keys or A and D to move. Press Space or Up to jump.</p>
+        <button id="restart-button" type="button">Start over</button>
+      </div>
+      <canvas id="game-canvas" width="960" height="540" tabindex="0" aria-label="Puppy platform game. Use left and right to move, and Space or Up to jump.">
+        Your browser does not support the canvas needed to play this game.
+      </canvas>
+    </section>
+
+    <p class="control-note"><strong>Controls:</strong> ← / → or A / D to run · Space or ↑ to jump. Click the game first if the keys do not respond.</p>
+    <p class="guide-link">New to the code? <a href="README.md">Read the beginner's guide</a>.</p>
+  </main>
 </body>
 </html>
