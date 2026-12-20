@@ -3,30 +3,58 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Help a little puppy run and jump to get home.">
-  <title>Superpup: A Tiny Puppy Adventure</title>
+  <meta name="description" content="Guide Cotton the Bichon Frise through a hand-drawn platform adventure.">
+  <link rel="icon" href="data:,">
+  <title>Superpup: Cotton's Adventure</title>
   <link rel="stylesheet" href="style.css">
-  <script src="game.js" defer></script>
+  <script type="module" src="game.js"></script>
 </head>
 <body>
   <main class="game-shell">
     <header class="page-heading">
-      <p class="eyebrow">A tiny platform game</p>
+      <p class="eyebrow">A hand-drawn platform adventure</p>
       <h1>Superpup</h1>
-      <p>Help this little pup run and jump all the way home.</p>
+      <p>Help Cotton, a brave Bichon Frise, save the world one level at a time.</p>
     </header>
 
     <section class="game-card" aria-label="Superpup game">
       <div class="game-toolbar">
-        <p id="game-status" role="status" aria-live="polite">Use the arrow keys or A and D to move. Press Space or Up to jump.</p>
-        <button id="restart-button" type="button">Start over</button>
+        <p id="game-status" role="status" aria-live="polite">A long journey is waiting for Cotton.</p>
+        <div class="toolbar-actions">
+          <button id="map-button" type="button" hidden>World map</button>
+          <button id="restart-button" type="button" hidden>Restart level</button>
+        </div>
       </div>
-      <canvas id="game-canvas" width="960" height="540" tabindex="0" aria-label="Puppy platform game. Use left and right to move, and Space or Up to jump.">
+      <div id="home-screen" class="home-screen">
+        <div class="story-card">
+          <p class="eyebrow">Cotton's story</p>
+          <h2>The journey begins</h2>
+          <p>Cotton must cross the United States and ocean to reach a medieval castle in Europe. An alien general is making genetically modified cats and living bombs to send to Earth.</p>
+          <p class="story-note">This is a first story draft. The adventure can grow as new chapters are written.</p>
+          <button id="start-button" type="button">Start Cotton's adventure</button>
+          <button id="continue-button" type="button" hidden>Continue</button>
+        </div>
+        <div class="map-panel" aria-live="polite">
+          <h2>Choose a level</h2>
+          <p>Finish a level to unlock the next trail marker.</p>
+          <div id="level-map" class="level-map"></div>
+        </div>
+      </div>
+      <canvas id="game-canvas" width="960" height="540" tabindex="0" aria-label="Superpup game canvas" hidden>
         Your browser does not support the canvas needed to play this game.
       </canvas>
+      <div id="shop-panel" class="shop-panel" hidden>
+        <p id="overlay-title"></p>
+        <p id="overlay-message"></p>
+        <div class="overlay-actions">
+          <button id="shop-button" type="button">Buy 10 bullets (100 coins)</button>
+          <button id="overlay-map-button" type="button">Return to map</button>
+          <button id="resume-button" type="button" hidden>Resume</button>
+        </div>
+      </div>
     </section>
 
-    <p class="control-note"><strong>Controls:</strong> ← / → or A / D to run · Space or ↑ to jump. Click the game first if the keys do not respond.</p>
+    <p class="control-note"><strong>Run:</strong> A/D or ←/→ · <strong>Jump:</strong> W/Z/Space/↑ · <strong>Crouch:</strong> S/↓ · <strong>Shoot:</strong> X · <strong>Powerup:</strong> Ctrl · <strong>Menu:</strong> Alt</p>
     <p class="guide-link">New to the code? <a href="README.md">Read the beginner's guide</a>.</p>
   </main>
 </body>

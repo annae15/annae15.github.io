@@ -1,47 +1,74 @@
-# Superpup: a tiny run-and-jump game
+# Superpup: Cotton's adventure
 
-This folder contains a small browser game about a puppy trying to get home. It is made with ordinary HTML, CSS, and JavaScript; there are no libraries to install and no pictures to download.
+This is a browser platform game about Cotton, a white Bichon Frise on a journey from the United States, across the ocean, and into a European castle. An alien general is making genetically modified (GNM) cats and living bombs to send to Earth. The story is a starter outline and is meant to be expanded.
 
-## Play the game
+The game uses plain JavaScript modules, HTML, CSS, and a canvas. It has no installed libraries, downloaded pictures, or sound files. Cotton, the enemies, and scenery are drawn from simple shapes for this beta.
 
-Open `index.html` in a recent web browser, or visit the `superpup/` page on your website after the repository's GitHub Pages site has published the changes.
+## Play
 
-- Press **←** and **→**, or **A** and **D**, to run left and right.
-- Press **Space** or **↑** to jump. The puppy can jump when its paws are on a platform.
-- Reach the little house at the far right to finish.
-- Choose **Start over** to play again.
+The game works best from a web server, because browsers restrict JavaScript modules when opening an HTML file directly from disk. On a computer with Python installed, open a terminal in this folder and run:
 
-If the keys do not move the puppy, click inside the game and try again.
+```text
+python3 -m http.server 8000
+```
 
-## What is in this folder?
+Then visit `http://localhost:8000` in a browser. Stop the local server with **Ctrl+C** in that terminal. When the folder is published with GitHub Pages, the page can also be played from the website.
 
-- `index.html` creates the page: the title, game canvas, instructions, and restart button. It also connects the other two game files.
-- `style.css` controls how the page and game are laid out and colored. It makes the game fit smaller screens.
-- `game.js` runs the game: it reads the keys, moves and draws the puppy, checks platforms, scrolls the scenery, and notices when the puppy reaches home.
+Use the story screen to begin. Complete a level to unlock the next map marker. Choose any unlocked marker to replay a level. The game remembers progress while the page is open.
 
-The game is drawn by JavaScript on an HTML **canvas**. Think of the canvas as a sheet of paper that the game redraws many times per second.
+## Controls
 
-## How the game works
+| Action | Keys |
+| --- | --- |
+| Run | `A` / `D` or `←` / `→` |
+| Jump | `W`, `Z`, `Space`, or `↑` |
+| Crouch | `S` or `↓` |
+| Shoot when the pistol is equipped | `X` |
+| Equip or put away the pistol | `Shift` |
+| Activate the selected powerup | `Ctrl` |
+| Pause and cycle the active powerup | `Alt` |
 
-1. The browser loads `index.html`, then loads `style.css` and `game.js` from this same folder.
-2. The game loop in `game.js` repeats: update the puppy's position, then draw the sky, platforms, puppy, and home again.
-3. Holding a direction key changes the puppy's horizontal speed. Gravity pulls the puppy down after a jump.
-4. When the puppy lands on the top of a platform, its fall stops until it jumps again.
-5. The camera follows the puppy as it runs to the right. Reaching the house displays the win message.
+Click the game canvas if the keyboard does not respond. Some browsers may reserve `Alt`; if that happens, use the on-screen map/pause controls instead.
 
-## Easy things to change
+## Folder map
 
-Open `game.js` in a text editor. Near the top, you can adjust the main numbers:
+- `index.html` holds the story screen, level map, game canvas, and simple shop/pause panel.
+- `style.css` styles those page parts and adapts them to smaller screens.
+- `game.js` connects the screens and shared systems: keyboard input, game progress, enemies, powerups, drawing, and the frame loop.
+- `engine.js` contains reusable physics, collisions, platforms, and level object creation.
+- `levels/level-01.js` through `levels/level-35.js` each describe one level's name, world, story note, and special rules. The shared engine turns those descriptions into playable spaces.
 
-- `runSpeed` controls how quickly the puppy runs. Try a smaller number to slow it down.
-- `gravity` controls how quickly it falls. A smaller number makes falling gentler.
-- `jumpSpeed` controls how high it jumps. A larger number makes the jump higher.
-- `worldWidth` controls how long the level is. The `platforms` list below it describes where the ground and raised platforms are.
+## The worlds
 
-For example, change `const runSpeed = 285;` to `const runSpeed = 220;`, save the file, and reload the page to try a slower run. Keep the semicolon at the end of the line.
+There are 35 level modules:
 
-The puppy, hills, clouds, and house are made from simple canvas shapes in `game.js`, so you can change their colors and sizes there later. The page's fonts, spacing, and button styling are in `style.css`.
+1. **The Meadows (1–2):** safe introductions to movement and coins; no enemies or health bar.
+2. **The Dark Forest (3–14):** level 3 introduces Cotton's Air powerup, two cats, a green grenade, and health. Thorny paths and more enemy types follow.
+3. **The Ocean Crossing (15–24):** ship levels end at the captain's cabin; some platforms move.
+4. **The Factory (25–28):** flip one switch in each level to shut down its machine. The first factory level has the most enemies.
+5. **The Castle (29–34):** a dark route toward the alien general.
+6. **Final Boss (35):** hit the alien general ten times. The general throws three grenades every five seconds; each hit removes two health.
 
-## A gentle first coding experiment
+The levels use shared layouts and systems at this early stage. Their per-level JavaScript descriptions make it easier to replace or customize one level without rewriting the game engine.
 
-Change just one number, save, and reload the game. If the page stops working after an edit, check that the quotes, commas, and parentheses on that line still match. You can always compare your edit with the original value listed above.
+## Game rules
+
+- **Movement and physics:** Cotton accelerates through a simple gravity-and-platform system. Raised platforms, moving ship platforms, and mud affect how the level feels. A long fall costs two health unless Air is active.
+- **Coins:** levels contain 60–70 coins. The total carries between levels; a coin already collected stays collected if you replay the level during the same visit.
+- **Health:** the Forest introduces 10 health, up to 15 maximum. Food bowls restore two. Health carries into the next level. If it reaches zero, the current level restarts with two health and Cotton loses his powerups.
+- **Enemies:** ordinary GNM cats and armored cats are defeated by jumping on them. Pistol shots cannot defeat armored cats. Touching a regular cat deals one health; armored cats also deal one. Touching a Spiky Collar Cat deals four, but jumping on one safely defeats it and awards two coins.
+- **Grenades:** a green grenade explodes on contact and deals four health. A black grenade deals one on contact; jumping on one sends it away with a five-second fuse, and its nearby explosion deals four.
+- **Powerups:** bump a `?` block from underneath to find Bark (push nearby enemies, two-second refill), Stand (15 seconds invulnerability, 30-second refill), Stomp (clear nearby enemies, 10-second refill), or Air (slow falling and prevent fall damage). Use `Ctrl` to activate the selected powerup; use `Alt` to pause and cycle through ones collected.
+- **Pistol and shop:** the pistol is hidden in a secret high nook in level 6. Cotton starts a level with 15 bullets once it is found. `Shift` equips it and `X` fires toward the nearest enemy in the direction Cotton faces. Buy ten extra bullets for 100 coins from the between-level panel.
+- **Factory:** walk into the glowing switch to shut down that level's machine before reaching the exit.
+- **Thorns:** touching thorns drains one health about once per second.
+
+## How to change things
+
+To change a level's title or story note, open its file under `levels/`. For example, `levels/level-03.js` contains the first forest-level introduction. To add or tune shared movement and collisions, look in `engine.js`. To adjust enemies, powerup effects, controls, or how the map behaves, look in `game.js`. Colors, spacing, and buttons live in `style.css`.
+
+Try changing one small thing at a time, save, then refresh the page. A spelling mistake in a JavaScript file can stop the game from loading; the browser's developer console can show which file and line needs attention.
+
+## Beta notes
+
+This version uses temporary 2D shapes instead of the design document's future 3D-rendered sprites. It has no music or sound effects. Progress and collected coins are kept only while the page remains open; saved games can be added later. Level balance, artwork, and story details are expected to change.

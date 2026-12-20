@@ -13,8 +13,8 @@ body {
   min-width: 320px;
   min-height: 100vh;
   margin: 0;
-  padding: 32px 16px;
-  background: radial-gradient(ellipse at top, #ffffff 0, #eaf5fb 65%);
+  padding: 28px 14px;
+  background: radial-gradient(ellipse at top, #fff 0, #eaf5fb 65%);
 }
 
 .game-shell {
@@ -23,7 +23,7 @@ body {
 }
 
 .page-heading {
-  margin-bottom: 20px;
+  margin-bottom: 18px;
   text-align: center;
 }
 
@@ -36,11 +36,9 @@ body {
 
 .page-heading p {
   margin: 8px 0 0;
-  font-size: 1.05rem;
 }
 
-.page-heading .eyebrow {
-  margin: 0;
+.eyebrow {
   color: #527b65;
   font-size: 0.8rem;
   font-weight: 700;
@@ -49,6 +47,7 @@ body {
 }
 
 .game-card {
+  position: relative;
   overflow: hidden;
   border: 4px solid #fff;
   border-radius: 18px;
@@ -71,8 +70,14 @@ body {
   font-size: 0.95rem;
 }
 
+.toolbar-actions,
+.overlay-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 button {
-  flex: 0 0 auto;
   border: 0;
   border-radius: 999px;
   padding: 9px 15px;
@@ -83,8 +88,13 @@ button {
   font-weight: 700;
 }
 
-button:hover {
+button:hover:not(:disabled) {
   background: #3e654f;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 
 button:focus-visible,
@@ -101,11 +111,98 @@ canvas {
   background: #9cddf4;
 }
 
+[hidden] {
+  display: none !important;
+}
+
+.home-screen {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: 18px;
+  padding: 20px;
+  background: linear-gradient(145deg, #d9f3ff, #fff9e7);
+}
+
+.story-card,
+.map-panel {
+  border-radius: 14px;
+  padding: 18px;
+  background: rgb(255 255 255 / 84%);
+  box-shadow: 0 4px 16px rgb(44 79 105 / 9%);
+}
+
+.story-card h2,
+.map-panel h2 {
+  margin: 4px 0 10px;
+  color: #61422f;
+}
+
+.story-note {
+  color: #617181;
+  font-size: 0.9rem;
+}
+
+.story-card button + button {
+  margin-left: 6px;
+}
+
+.level-map {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(35px, 1fr));
+  gap: 7px;
+  max-height: 275px;
+  overflow-y: auto;
+  padding: 4px;
+}
+
+.level-map button {
+  min-height: 38px;
+  padding: 4px;
+  border-radius: 10px;
+}
+
+.level-map button.locked {
+  color: #75808a;
+  background: #d7dfe3;
+}
+
+.map-panel > p {
+  margin: 0 0 12px;
+  color: #5b6d79;
+  font-size: 0.92rem;
+}
+
+.shop-panel {
+  position: absolute;
+  z-index: 2;
+  inset: 20% 12%;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  padding: 22px;
+  border: 3px solid white;
+  border-radius: 18px;
+  background: rgb(255 253 246 / 96%);
+  box-shadow: 0 8px 32px rgb(24 42 57 / 24%);
+  text-align: center;
+}
+
+.shop-panel p {
+  margin: 2px;
+}
+
+.shop-panel #overlay-title {
+  color: #61422f;
+  font-size: 1.6rem;
+  font-weight: 700;
+}
+
 .control-note,
 .guide-link {
-  margin: 14px 4px 0;
+  margin: 13px 4px 0;
   text-align: center;
-  line-height: 1.5;
+  line-height: 1.55;
 }
 
 .guide-link a {
@@ -113,9 +210,20 @@ canvas {
   font-weight: 700;
 }
 
-@media (max-width: 560px) {
+@media (max-width: 650px) {
   body {
-    padding: 22px 10px;
+    padding: 20px 9px;
+  }
+
+  .home-screen {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    padding: 12px;
+  }
+
+  .story-card,
+  .map-panel {
+    padding: 14px;
   }
 
   .game-toolbar {
@@ -130,5 +238,9 @@ canvas {
   button {
     padding: 8px 11px;
     font-size: 0.85rem;
+  }
+
+  .shop-panel {
+    inset: 12% 6%;
   }
 }
