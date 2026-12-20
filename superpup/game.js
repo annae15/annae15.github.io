@@ -1,313 +1,807 @@
 "use strict";
 
+import {
+  VIEW_WIDTH, VIEW_HEIGHT, FLOOR_Y, PLAYER_HEIGHT, createLevel, makePlayer,
+  movePlayer, overlaps, stepPlatforms
+} from "./engine.js";
+
 const canvas = document.getElementById("game-canvas");
-const statusMessage = document.getElementById("game-status");
-const restartButton = document.getElementById("restart-button");
 const context = canvas.getContext("2d");
+const statusMessage = document.getElementById("game-status");
+const homeScreen = document.getElementById("home-screen");
+const startButton = document.getElementById("start-button");
+const continueButton = document.getElementById("continue-button");
+const levelMap = document.getElementById("level-map");
+const mapButton = document.getElementById("map-button");
+const restartButton = document.getElementById("restart-button");
+const overlay = document.getElementById("shop-panel");
+const overlayTitle = document.getElementById("overlay-title");
+const overlayMessage = document.getElementById("overlay-message");
+const shopButton = document.getElementById("shop-button");
+const overlayMapButton = document.getElementById("overlay-map-button");
+const resumeButton = document.getElementById("resume-button");
 
-if (!context) {
-  throw new Error("Superpup could not start because this browser does not support canvas.");
-}
+if (!context) throw new Error("Superpup needs a browser that supports canvas.");
 
-const canvasWidth = canvas.width;
-const canvasHeight = canvas.height;
-const worldWidth = 3400;
-const groundTop = 465;
-const playerWidth = 60;
-const playerHeight = 50;
-const runSpeed = 285;
-const gravity = 1500;
-const jumpSpeed = 620;
-const goalX = worldWidth - 210;
+const levelModules = await Promise.all(
+  Array.from({ length: 35 }, (_, index) => {
+    const number = String(index + 1).padStart(2, "0");
+    return import(`./levels/level-${number}.js`);
+  })
+);
+const levelDefinitions = levelModules.map((module) => module.default);
 
-const platforms = [
-  { x: 0, y: groundTop, width: worldWidth, height: canvasHeight - groundTop },
-  { x: 310, y: 375, width: 165, height: 16 },
-  { x: 545, y: 345, width: 155, height: 16 },
-  { x: 785, y: 375, width: 190, height: 16 },
-  { x: 1110, y: 355, width: 175, height: 16 },
-  { x: 1370, y: 330, width: 165, height: 16 },
-  { x: 1625, y: 375, width: 195, height: 16 },
-  { x: 1960, y: 350, width: 165, height: 16 },
-  { x: 2220, y: 375, width: 200, height: 16 },
-  { x: 2560, y: 345, width: 180, height: 16 },
-  { x: 2850, y: 375, width: 180, height: 16 }
-];
-
-const player = {
-  x: 80,
-  y: groundTop - playerHeight,
-  velocityY: 0,
-  velocityX: 0,
-  onGround: true
+const powerupNames = ["Bark", "Stand", "Stomp", "Air"];
+const game = {
+  level: null,
+  player: null,
+  levelNumber: 1,
+  unlocked: 1,
+  completed: new Set(),
+  collectedCoins: new Set(),
+  coins: 0,
+  health: null,
+  maxHealth: 15,
+  powerups: new Set(),
+  selectedPowerup: "Bark",
+  cooldowns: { Bark: 0, Stand: 0, Stomp: 0 },
+  effects: { Stand: 0, Air: 0 },
+  pistolUnlocked: false,
+  pistolActive: false,
+  ammo: 0,
+  cameraX: 0,
+  keys: new Set(),
+  pressed: new Set(),
+  lastFrame: 0,
+  lastDamage: -10,
+  thornClock: 0,
+  lostHealthThisLife: false,
+  paused: false,
+  ended: false,
+  won: false,
+  messageTimer: 0
 };
 
-const keysDown = new Set();
-const clouds = [
-  { x: 100, y: 95, size: 1 },
-  { x: 390, y: 145, size: 0.8 },
-  { x: 730, y: 82, size: 1.1 },
-  { x: 930, y: 175, size: 0.75 }
-];
+const controls = new Set([
+  "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space",
+  "KeyA", "KeyD", "KeyW", "KeyS", "KeyZ", "KeyX",
+  "ControlLeft", "ControlRight", "ShiftLeft", "ShiftRight", "AltLeft", "AltRight"
+]);
 
-let cameraX = 0;
-let jumpRequested = false;
-let gameWon = false;
-let animationTime = 0;
-let previousFrameTime = 0;
-
-function handleKeyDown(event) {
-  const controlledKeys = ["ArrowLeft", "ArrowRight", "ArrowUp", "Space", "KeyA", "KeyD"];
-  if (!controlledKeys.includes(event.code)) return;
-
+window.addEventListener("keydown", (event) => {
+  if (!controls.has(event.code)) return;
   if (event.target instanceof HTMLElement && event.target.closest("button")) return;
-
   event.preventDefault();
-  if (!keysDown.has(event.code) && (event.code === "Space" || event.code === "ArrowUp")) {
-    jumpRequested = true;
-  }
-  keysDown.add(event.code);
-}
+  const firstPress = !game.keys.has(event.code);
+  if (firstPress) game.pressed.add(event.code);
+  game.keys.add(event.code);
+  if (firstPress && (event.code === "AltLeft" || event.code === "AltRight")) openMenu();
+  if (firstPress && (event.code === "ShiftLeft" || event.code === "ShiftRight")) togglePistol();
+  if (firstPress && (event.code === "ControlLeft" || event.code === "ControlRight")) activatePowerup();
+});
 
-function handleKeyUp(event) {
-  keysDown.delete(event.code);
-}
-
-window.addEventListener("keydown", handleKeyDown);
-window.addEventListener("keyup", handleKeyUp);
-window.addEventListener("blur", () => keysDown.clear());
-
+window.addEventListener("keyup", (event) => game.keys.delete(event.code));
+window.addEventListener("blur", () => game.keys.clear());
 canvas.addEventListener("click", () => canvas.focus({ preventScroll: true }));
+startButton.addEventListener("click", () => startLevel(1));
+continueButton.addEventListener("click", () => startLevel(game.unlocked));
+restartButton.addEventListener("click", () => startLevel(game.levelNumber));
+mapButton.addEventListener("click", showMap);
+overlayMapButton.addEventListener("click", showMap);
+resumeButton.addEventListener("click", closeOverlay);
+shopButton.addEventListener("click", buyAmmo);
 
-restartButton.addEventListener("click", resetGame);
+function renderMap() {
+  levelMap.replaceChildren();
+  levelDefinitions.forEach((definition) => {
+    const button = document.createElement("button");
+    const unlocked = definition.id <= game.unlocked;
+    button.textContent = game.completed.has(definition.id) ? `${definition.id} ✓` : String(definition.id);
+    button.title = `${definition.title}${unlocked ? "" : " (locked)"}`;
+    button.disabled = !unlocked;
+    button.classList.toggle("locked", !unlocked);
+    button.addEventListener("click", () => startLevel(definition.id));
+    levelMap.append(button);
+  });
+  continueButton.hidden = game.completed.size === 0;
+  startButton.hidden = game.completed.size !== 0;
+}
 
-function resetGame() {
-  player.x = 80;
-  player.y = groundTop - playerHeight;
-  player.velocityX = 0;
-  player.velocityY = 0;
-  player.onGround = true;
-  cameraX = 0;
-  gameWon = false;
-  jumpRequested = false;
-  keysDown.clear();
-  statusMessage.textContent = "Use the arrow keys or A and D to move. Press Space or Up to jump.";
+function showMap() {
+  game.paused = true;
+  game.keys.clear();
+  overlay.hidden = true;
+  canvas.hidden = true;
+  homeScreen.hidden = false;
+  mapButton.hidden = true;
+  restartButton.hidden = true;
+  statusMessage.textContent = "Choose an unlocked trail marker for Cotton.";
+  renderMap();
+}
+
+function startLevel(number) {
+  const definition = levelDefinitions[number - 1];
+  if (!definition || number > game.unlocked) return;
+  game.levelNumber = number;
+  game.level = createLevel({
+    width: 3500 + (number % 4) * 180,
+    ...definition
+  });
+  game.player = makePlayer();
+  game.cameraX = 0;
+  game.paused = false;
+  game.ended = false;
+  game.won = false;
+  game.keys.clear();
+  game.pressed.clear();
+  game.thornClock = 0;
+  game.lastDamage = -10;
+  game.lostHealthThisLife = false;
+  if (number >= 3 && game.health === null) game.health = 10;
+  if (number === 3) {
+    game.powerups.add("Air");
+    game.selectedPowerup = "Air";
+  }
+  if (game.pistolUnlocked) game.ammo = Math.max(game.ammo, 15);
+  homeScreen.hidden = true;
+  overlay.hidden = true;
+  canvas.hidden = false;
+  mapButton.hidden = false;
+  restartButton.hidden = false;
+  const foundAir = number === 3 ? " Cotton found the Air powerup!" : "";
+  statusMessage.textContent = `Level ${number}: ${definition.title}. ${definition.story}${foundAir}`;
+  canvas.focus({ preventScroll: true });
+}
+
+function restartAfterDeath() {
+  game.health = 2;
+  game.powerups.clear();
+  game.pistolActive = false;
+  game.effects.Stand = 0;
+  game.effects.Air = 0;
+  game.cooldowns = { Bark: 0, Stand: 0, Stomp: 0 };
+  startLevel(game.levelNumber);
+  game.health = 2;
+  statusMessage.textContent = "Cotton caught his breath and has 2 health. Try the level again!";
+}
+
+function damage(amount, reason) {
+  if (game.health === null || game.levelNumber < 3 || game.effects.Stand > 0 || game.player.invulnerable > 0) return;
+  const now = game.level.elapsed;
+  if (now - game.lastDamage < 0.75) return;
+  game.lastDamage = now;
+  game.player.invulnerable = 0.8;
+  game.health = Math.max(0, game.health - amount);
+  game.messageTimer = 1.6;
+  statusMessage.textContent = `${reason} Cotton takes ${amount} damage.`;
+  if (game.health <= 0) restartAfterDeath();
+}
+
+function openMenu() {
+  if (!game.level || game.ended) return;
+  game.paused = true;
+  const choices = [...game.powerups];
+  if (choices.length) {
+    const current = choices.indexOf(game.selectedPowerup);
+    game.selectedPowerup = choices[(current + 1) % choices.length];
+  }
+  overlayTitle.textContent = "Paused";
+  overlayMessage.textContent = game.powerups.size
+    ? `Active powerup: ${game.selectedPowerup}. Alt cycles powerups; Ctrl activates one.`
+    : "Take a breather. Find question blocks to discover powerups.";
+  shopButton.hidden = !game.pistolUnlocked;
+  overlayMapButton.hidden = false;
+  resumeButton.hidden = false;
+  overlay.hidden = false;
+}
+
+function closeOverlay() {
+  overlay.hidden = true;
+  game.paused = false;
+  canvas.focus({ preventScroll: true });
+}
+
+function togglePistol() {
+  if (!game.level || !game.pistolUnlocked) return;
+  game.pistolActive = !game.pistolActive;
+  statusMessage.textContent = game.pistolActive
+    ? `Pistol ready: ${game.ammo} bullets. Press X to shoot.`
+    : "Pistol put away.";
+}
+
+function activatePowerup() {
+  if (!game.level || game.paused) return;
+  const name = game.selectedPowerup;
+  if (!game.powerups.has(name) || (game.cooldowns[name] || 0) > 0) return;
+  if (name === "Bark") {
+    for (const enemy of game.level.enemies) {
+      if (enemy.alive) {
+        enemy.x += Math.sign(enemy.x - game.player.x || 1) * 230;
+      }
+    }
+    game.cooldowns.Bark = 2;
+    statusMessage.textContent = "BARK! Nearby enemies are pushed away.";
+  } else if (name === "Stand") {
+    game.effects.Stand = 15;
+    game.cooldowns.Stand = 30;
+    statusMessage.textContent = "Cotton stands tall and is invincible for 15 seconds!";
+  } else if (name === "Stomp") {
+    for (const enemy of game.level.enemies) {
+      if (enemy.alive && enemy.type !== "boss" && Math.abs(enemy.x - game.player.x) < 230) enemy.alive = false;
+    }
+    game.cooldowns.Stomp = 10;
+    statusMessage.textContent = "STOMP! Nearby enemies are cleared.";
+  } else if (name === "Air") {
+    game.effects.Air = 9999;
+    statusMessage.textContent = "Air powerup active: gentle falls and no fall damage.";
+  }
+}
+
+function buyAmmo() {
+  if (!game.pistolUnlocked) return;
+  if (game.coins < 100) {
+    overlayMessage.textContent = `Cotton has ${game.coins} coins. He needs 100 to buy 10 bullets.`;
+    return;
+  }
+  game.coins -= 100;
+  game.ammo += 10;
+  overlayMessage.textContent = `Bought 10 bullets. Cotton now has ${game.ammo}.`;
+}
+
+function shoot() {
+  if (!game.pistolUnlocked || !game.pistolActive || game.ammo <= 0) return;
+  game.ammo -= 1;
+  const target = game.level.enemies
+    .filter((enemy) => enemy.alive && Math.sign(enemy.x - game.player.x) === game.player.facing)
+    .sort((a, b) => Math.abs(a.x - game.player.x) - Math.abs(b.x - game.player.x))[0];
+  const direction = target ? Math.sign(target.x - game.player.x) : game.player.facing;
+  game.level.projectiles.push({
+    x: game.player.x + (direction > 0 ? game.player.width : 0),
+    y: game.player.y + game.player.height * 0.45,
+    vx: direction * 620, owner: "cotton", life: 1.8
+  });
+}
+
+function dropPowerup(block) {
+  block.used = true;
+  const name = powerupNames[Math.floor(Math.random() * powerupNames.length)];
+  game.powerups.add(name);
+  game.selectedPowerup = name;
+  statusMessage.textContent = `${name} powerup found! Press Ctrl to use it.`;
+}
+
+function checkCollections(previousBottom) {
+  const player = game.player;
+  const level = game.level;
+  for (const coin of level.coins) {
+    const key = `${level.id}:${coin.id}`;
+    coin.collected = coin.collected || game.collectedCoins.has(key);
+    if (!coin.collected && overlaps(player, coin)) {
+      coin.collected = true;
+      game.collectedCoins.add(key);
+      game.coins += 1;
+    }
+  }
+  for (const block of level.questionBlocks) {
+    const touchingX = player.x + player.width > block.x && player.x < block.x + block.width;
+    const hitFromBelow = player.vy < 0 && previousBottom >= block.y + block.height && player.y <= block.y + block.height;
+    if (!block.used && touchingX && hitFromBelow) {
+      player.vy = 120;
+      dropPowerup(block);
+    }
+  }
+  if (game.health !== null && level.id >= 3) {
+    const bowl = { x: 1200, y: FLOOR_Y - 36, width: 27, height: 27 };
+    if (level.id % 3 === 0 && overlaps(player, bowl) && !level.bowlCollected) {
+      level.bowlCollected = true;
+      game.health = Math.min(game.maxHealth, game.health + 2);
+      statusMessage.textContent = "Food bowl! Cotton recovered 2 health.";
+    }
+  }
+  if (level.pistolSecret && player.x > 950 && player.x < 1180 && player.y < FLOOR_Y - 120 && !game.pistolUnlocked) {
+    game.pistolUnlocked = true;
+    game.ammo = 15;
+    statusMessage.textContent = "Cotton found the hidden pistol! Shift equips it; X fires.";
+  }
+}
+
+function hitEnemy(enemy, fromAbove) {
+  if (!enemy.alive) return;
+  const player = game.player;
+  if (fromAbove && player.vy > 0) {
+    if (enemy.type === "green") {
+      enemy.alive = false;
+      damage(4, "The green grenade exploded.");
+    } else if (enemy.type === "black") {
+      enemy.fuse = 5;
+      enemy.vx = (enemy.x < player.x ? -1 : 1) * 155;
+      statusMessage.textContent = "The black grenade bounced away and started a 5-second fuse!";
+    } else if (enemy.type === "spiky") {
+      enemy.alive = false;
+      game.coins += 2;
+      statusMessage.textContent = "Cotton safely stomped the Spiky Collar Cat and found 2 coins!";
+    } else {
+      enemy.alive = false;
+      statusMessage.textContent = "Nice stomp! The cat is defeated.";
+    }
+    player.vy = -320;
+    player.grounded = false;
+    return;
+  }
+  if (enemy.type === "green") {
+    enemy.alive = false;
+    damage(4, "Green grenade!");
+  } else if (enemy.type === "black") {
+    enemy.vx = (enemy.x < player.x ? -1 : 1) * 190;
+    enemy.x += enemy.vx > 0 ? 14 : -14;
+    damage(1, "Bouncy black grenade!");
+  } else if (enemy.type === "cat") {
+    enemy.alive = false;
+    player.vx = (enemy.x < player.x ? 1 : -1) * 170;
+    damage(1, "The GNM cat scratched Cotton, then ran off.");
+  } else if (enemy.type === "armored") {
+    player.x += enemy.x < player.x ? 18 : -18;
+    damage(1, "The armored cat bumped Cotton.");
+  } else if (enemy.type === "spiky") {
+    damage(4, "Spiky Collar Cat!");
+  } else {
+    damage(enemy.type === "boss" ? 2 : 1, enemy.type === "boss" ? "Alien general!" : "Enemy cat!");
+  }
+}
+
+function updateEnemies(deltaSeconds, previousBottom) {
+  const level = game.level;
+  const player = game.player;
+  for (const enemy of level.enemies) {
+    if (!enemy.alive) continue;
+    if (enemy.type !== "boss") {
+      enemy.x += enemy.vx * deltaSeconds;
+      if (enemy.x > enemy.startX + enemy.patrol || enemy.x < enemy.startX - enemy.patrol) enemy.vx *= -1;
+    } else {
+      enemy.attackTimer += deltaSeconds;
+      if (enemy.attackTimer >= 5) {
+        enemy.attackTimer -= 5;
+        for (let i = 0; i < 3; i += 1) {
+          level.projectiles.push({
+            x: enemy.x + i * 22, y: enemy.y + 55,
+            vx: (player.x < enemy.x ? -1 : 1) * (150 + i * 35),
+            vy: -250 + i * 90, owner: "boss", life: 4
+          });
+        }
+      }
+    }
+    if (enemy.fuse > 0) {
+      enemy.fuse -= deltaSeconds;
+      if (enemy.fuse <= 0) {
+        enemy.alive = false;
+        if (Math.abs(player.x - enemy.x) < 155) damage(4, "Black grenade explosion!");
+      }
+    }
+    if (enemy.hitFlash > 0) enemy.hitFlash -= deltaSeconds;
+    if (overlaps(player, enemy)) {
+      const stomp = player.vy > 0 && previousBottom <= enemy.y + 17;
+      hitEnemy(enemy, stomp);
+    }
+  }
+}
+
+function updateProjectiles(deltaSeconds) {
+  const level = game.level;
+  level.projectiles = level.projectiles.filter((projectile) => {
+    projectile.x += projectile.vx * deltaSeconds;
+    projectile.y += (projectile.vy || 0) * deltaSeconds;
+    projectile.life -= deltaSeconds;
+    if (projectile.owner === "cotton") {
+      for (const enemy of level.enemies) {
+        if (!enemy.alive || !overlaps({ x: projectile.x, y: projectile.y, width: 10, height: 6 }, enemy)) continue;
+        if (enemy.type === "boss") {
+          enemy.hits += 1;
+          if (enemy.hits >= 10) {
+            enemy.alive = false;
+            game.won = true;
+            finishLevel(true);
+          }
+        } else if (enemy.type !== "armored") {
+          enemy.alive = false;
+        }
+        return false;
+      }
+    } else if (overlaps({ x: projectile.x, y: projectile.y, width: 22, height: 22 }, game.player)) {
+      damage(2, "A boss grenade hit.");
+      return false;
+    }
+    return projectile.life > 0 && projectile.x > 0 && projectile.x < level.width;
+  });
+}
+
+function finishLevel(finalVictory = false) {
+  if (game.ended) return;
+  game.ended = true;
+  game.paused = true;
+  if (!finalVictory) {
+    game.completed.add(game.levelNumber);
+    game.unlocked = Math.max(game.unlocked, Math.min(35, game.levelNumber + 1));
+  } else {
+    game.completed.add(35);
+  }
+  overlayTitle.textContent = finalVictory ? "Earth is safe!" : `Level ${game.levelNumber} complete!`;
+  overlayMessage.textContent = finalVictory
+    ? "Cotton defeated the alien general. What a brave pup!"
+    : `${game.level.title} is behind him. Cotton collected ${game.level.coins.filter((coin) => coin.collected).length} coins.`;
+  shopButton.hidden = !game.pistolUnlocked || game.coins < 100;
+  resumeButton.hidden = true;
+  overlayMapButton.hidden = false;
+  overlay.hidden = false;
+  statusMessage.textContent = finalVictory ? "The alien general is defeated!" : "A new trail marker has been unlocked.";
+}
+
+function updateGoal() {
+  const level = game.level;
+  if (!overlaps(game.player, level.goal)) return;
+  if (level.switches.some((item) => !item.on)) {
+    statusMessage.textContent = "The machine is still running. Touch the glowing switch first!";
+    return;
+  }
+  if (level.boss && level.enemies.some((enemy) => enemy.alive && enemy.type === "boss")) return;
+  finishLevel(false);
 }
 
 function update(deltaSeconds) {
-  if (gameWon) {
-    jumpRequested = false;
-    return;
+  if (!game.level || game.paused || game.ended) return;
+  const player = game.player;
+  const level = game.level;
+  const airActive = game.effects.Air > 0;
+  const input = {
+    left: game.keys.has("ArrowLeft") || game.keys.has("KeyA"),
+    right: game.keys.has("ArrowRight") || game.keys.has("KeyD"),
+    jump: game.pressed.has("ArrowUp") || game.pressed.has("Space") || game.pressed.has("KeyZ") || game.pressed.has("KeyW"),
+    crouch: game.keys.has("ArrowDown") || game.keys.has("KeyS")
+  };
+  const previousBottom = player.y + player.height;
+  stepPlatforms(level, deltaSeconds);
+  const movement = movePlayer(player, level, input, deltaSeconds, {
+    air: airActive, jumpSpeed: 635
+  });
+  player.invulnerable = Math.max(0, player.invulnerable - deltaSeconds);
+  for (const name of Object.keys(game.cooldowns)) game.cooldowns[name] = Math.max(0, game.cooldowns[name] - deltaSeconds);
+  for (const name of Object.keys(game.effects)) game.effects[name] = Math.max(0, game.effects[name] - deltaSeconds);
+  if (movement.fell) {
+    if (game.health !== null && game.levelNumber >= 3 && !airActive) damage(2, "Cotton fell a long way.");
+    player.x = 70;
+    player.y = FLOOR_Y - PLAYER_HEIGHT;
+    player.vy = 0;
+    player.grounded = true;
   }
 
-  const movingLeft = keysDown.has("ArrowLeft") || keysDown.has("KeyA");
-  const movingRight = keysDown.has("ArrowRight") || keysDown.has("KeyD");
-  const direction = Number(movingRight) - Number(movingLeft);
-
-  player.velocityX = direction * runSpeed;
-  player.x += player.velocityX * deltaSeconds;
-  player.x = Math.max(0, Math.min(worldWidth - playerWidth, player.x));
-
-  if (jumpRequested && player.onGround) {
-    player.velocityY = -jumpSpeed;
-    player.onGround = false;
+  game.thornClock -= deltaSeconds;
+  if (game.thornClock <= 0 && level.hazards.some((hazard) => hazard.kind === "thorns" && overlaps(player, hazard))) {
+    game.thornClock = 1;
+    damage(1, "Thorns!");
   }
-  jumpRequested = false;
 
-  const previousBottom = player.y + playerHeight;
-  player.velocityY += gravity * deltaSeconds;
-  player.y += player.velocityY * deltaSeconds;
-  player.onGround = false;
-
-  for (const platform of platforms) {
-    const playerRight = player.x + playerWidth;
-    const playerBottom = player.y + playerHeight;
-    const overlapsPlatform = playerRight > platform.x && player.x < platform.x + platform.width;
-    const crossedPlatformTop = previousBottom <= platform.y && playerBottom >= platform.y;
-
-    if (player.velocityY >= 0 && overlapsPlatform && crossedPlatformTop) {
-      player.y = platform.y - playerHeight;
-      player.velocityY = 0;
-      player.onGround = true;
-      break;
+  checkCollections(previousBottom);
+  for (const switchItem of level.switches) {
+    if (overlaps(player, switchItem) && !switchItem.on) {
+      switchItem.on = true;
+      statusMessage.textContent = "Switch flipped! The factory machine shuts down.";
     }
   }
-
-  if (player.y > canvasHeight + 150) {
-    resetGame();
-    return;
-  }
-
-  if (player.x + playerWidth >= goalX) {
-    gameWon = true;
-    statusMessage.textContent = "You made it home! Press Start over to play again.";
-  }
-
-  cameraX = Math.max(0, Math.min(worldWidth - canvasWidth, player.x - 260));
-  animationTime += deltaSeconds;
+  if (game.pressed.has("KeyX")) shoot();
+  updateEnemies(deltaSeconds, previousBottom);
+  updateProjectiles(deltaSeconds);
+  updateGoal();
+  game.cameraX = Math.max(0, Math.min(level.width - VIEW_WIDTH, player.x - VIEW_WIDTH * 0.32));
+  game.messageTimer = Math.max(0, game.messageTimer - deltaSeconds);
+  game.pressed.clear();
 }
 
-function drawCloud(x, y, size) {
-  context.fillStyle = "rgb(255 255 255 / 82%)";
-  context.beginPath();
-  context.ellipse(x, y, 34 * size, 17 * size, 0, 0, Math.PI * 2);
-  context.ellipse(x - 24 * size, y + 5 * size, 22 * size, 13 * size, 0, 0, Math.PI * 2);
-  context.ellipse(x + 24 * size, y + 5 * size, 24 * size, 14 * size, 0, 0, Math.PI * 2);
-  context.fill();
-}
-
-function drawBackground() {
-  const sky = context.createLinearGradient(0, 0, 0, canvasHeight);
-  sky.addColorStop(0, "#8bd5f3");
-  sky.addColorStop(1, "#e3f6d5");
+function drawBackground(level) {
+  const palettes = {
+    meadow: ["#92dbf4", "#e7f6d5"],
+    forest: ["#415f65", "#b8c5a1"],
+    ocean: ["#73c8eb", "#e7f5ef"],
+    factory: ["#726b7b", "#d9b875"],
+    castle: ["#282e48", "#958493"],
+    boss: ["#371c42", "#bd624c"]
+  };
+  const colors = palettes[level.area] || palettes.meadow;
+  const sky = context.createLinearGradient(0, 0, 0, VIEW_HEIGHT);
+  sky.addColorStop(0, colors[0]);
+  sky.addColorStop(1, colors[1]);
   context.fillStyle = sky;
-  context.fillRect(0, 0, canvasWidth, canvasHeight);
-
-  context.fillStyle = "#ffe69a";
+  context.fillRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
+  context.fillStyle = level.area === "castle" ? "#ddd4e7" : "#ffe69a";
   context.beginPath();
-  context.arc(790, 105, 38, 0, Math.PI * 2);
+  context.arc(790, 95, 34, 0, Math.PI * 2);
   context.fill();
-
-  for (const cloud of clouds) {
-    const loopWidth = canvasWidth + 180;
-    let x = (cloud.x - cameraX * 0.18) % loopWidth;
-    if (x < -80) x += loopWidth;
-    drawCloud(x, cloud.y, cloud.size);
+  context.fillStyle = level.area === "ocean" ? "#429cc2" : "rgb(255 255 255 / 27%)";
+  for (let i = 0; i < 7; i += 1) {
+    const x = ((i * 190 - game.cameraX * 0.2) % 1200 + 1200) % 1200;
+    context.beginPath();
+    context.ellipse(x, 355 + (i % 3) * 22, 130, 48, 0, 0, Math.PI * 2);
+    context.fill();
   }
-
-  context.fillStyle = "#b8e3b1";
-  context.beginPath();
-  context.moveTo(0, groundTop);
-  for (let x = -180; x <= canvasWidth + 180; x += 180) {
-    const hillX = x - (cameraX * 0.22) % 180;
-    context.quadraticCurveTo(hillX + 90, 300 + (x % 3) * 9, hillX + 180, groundTop);
-  }
-  context.lineTo(canvasWidth, groundTop);
-  context.closePath();
-  context.fill();
 }
 
-function drawWorld() {
-  for (const platform of platforms) {
-    context.fillStyle = platform.y === groundTop ? "#9b613d" : "#8e5637";
-    context.fillRect(platform.x, platform.y, platform.width, platform.height);
-    context.fillStyle = "#65ae59";
-    context.fillRect(platform.x, platform.y, platform.width, 12);
-    context.fillStyle = "#8cd16a";
-    for (let x = platform.x + 14; x < platform.x + platform.width; x += 38) {
-      context.fillRect(x, platform.y + 3, 5, 5);
-    }
-  }
-
-  drawGoal();
-  drawPuppy();
-}
-
-function drawGoal() {
-  const houseX = goalX + 68;
-  const houseY = groundTop - 63;
-
-  context.fillStyle = "#75452f";
-  context.fillRect(goalX + 30, groundTop - 112, 8, 112);
-  context.fillStyle = "#f4c85c";
-  context.beginPath();
-  context.moveTo(goalX + 38, groundTop - 108);
-  context.lineTo(goalX + 100, groundTop - 90);
-  context.lineTo(goalX + 38, groundTop - 72);
-  context.closePath();
-  context.fill();
-
-  context.fillStyle = "#e9ad67";
-  context.fillRect(houseX, houseY + 25, 82, 63);
-  context.fillStyle = "#a95f43";
-  context.beginPath();
-  context.moveTo(houseX - 9, houseY + 28);
-  context.lineTo(houseX + 41, houseY - 5);
-  context.lineTo(houseX + 91, houseY + 28);
-  context.closePath();
-  context.fill();
-  context.fillStyle = "#70452f";
-  context.fillRect(houseX + 31, houseY + 53, 22, 35);
-  context.fillStyle = "#fff4d0";
-  context.font = "bold 14px Trebuchet MS, Arial, sans-serif";
-  context.fillText("HOME", houseX + 24, houseY + 18);
-}
-
-function drawPuppy() {
-  const running = player.onGround && player.velocityX !== 0;
-  const legSwing = running ? Math.sin(animationTime * 18) * 3 : 0;
+function drawCotton() {
+  const player = game.player;
+  const blink = player.invulnerable > 0 && Math.floor(game.level.elapsed * 16) % 2 === 0;
+  if (blink) return;
+  const running = player.grounded && Math.abs(player.vx) > 5;
+  const standing = game.effects.Stand > 0;
+  const height = player.crouching ? 37 : standing ? 59 : 48;
+  const top = player.crouching ? 12 : 4;
 
   context.save();
-  context.translate(player.x, player.y);
-
-  context.fillStyle = "rgb(74 80 46 / 18%)";
+  context.translate(player.x + player.width / 2, player.y + player.height);
+  context.scale(player.facing, 1);
+  context.fillStyle = "rgb(35 49 47 / 19%)";
   context.beginPath();
-  context.ellipse(31, playerHeight - 1, 25, 5, 0, 0, Math.PI * 2);
+  context.ellipse(0, 2, 27, 5, 0, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = "#fffdf7";
+  context.beginPath();
+  context.ellipse(0, -height / 2 + 5, 23, height / 2, 0, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = "#fffdf7";
+  context.beginPath();
+  context.arc(-21, -height / 2 + 6, 8, 0, Math.PI * 2);
   context.fill();
 
-  context.fillStyle = "#a96f43";
+  context.strokeStyle = "#eee9df";
+  context.lineWidth = 7;
+  context.lineCap = "round";
+  for (const [legX, phase] of [[-16, 0], [-6, Math.PI], [7, Math.PI], [17, 0]]) {
+    const kick = running ? Math.sin(player.animation + phase) * 7 : 0;
+    const legStart = standing ? -5 : -15;
+    context.beginPath();
+    context.moveTo(legX, legStart);
+    context.lineTo(legX + kick, -6);
+    context.lineTo(legX + kick * 1.3, -1);
+    context.stroke();
+  }
   context.beginPath();
-  context.ellipse(18, 30 + legSwing * 0.25, 5, 11, -0.3, 0, Math.PI * 2);
-  context.ellipse(43, 30 - legSwing * 0.25, 5, 11, 0.3, 0, Math.PI * 2);
+  context.arc(12, -height + top + 14, 17, 0, Math.PI * 2);
   context.fill();
-
-  context.fillStyle = "#c98b54";
   context.beginPath();
-  context.ellipse(29, 30, 21, 14, 0, 0, Math.PI * 2);
+  context.arc(0, -height + top + 3, 10, 0, Math.PI * 2);
+  context.arc(23, -height + top + 4, 10, 0, Math.PI * 2);
   context.fill();
-
-  context.strokeStyle = "#9a603a";
-  context.lineWidth = 4;
+  context.fillStyle = "#34302d";
   context.beginPath();
-  context.moveTo(10, 27);
-  context.quadraticCurveTo(1, 20, 7, 16);
-  context.stroke();
-
-  context.fillStyle = "#a96f43";
-  context.beginPath();
-  context.ellipse(42, 17, 7, 13, -0.35, 0, Math.PI * 2);
+  context.arc(19, -height + top + 11, 2.2, 0, Math.PI * 2);
+  context.arc(28, -height + top + 19, 2.8, 0, Math.PI * 2);
   context.fill();
-
-  context.fillStyle = "#d79a5d";
-  context.beginPath();
-  context.ellipse(43, 19, 15, 14, 0, 0, Math.PI * 2);
-  context.fill();
-
-  context.fillStyle = "#fff2dc";
-  context.beginPath();
-  context.ellipse(50, 25, 8, 5, 0, 0, Math.PI * 2);
-  context.fill();
-
-  context.fillStyle = "#35271f";
-  context.beginPath();
-  context.arc(48, 15, 2.2, 0, Math.PI * 2);
-  context.arc(56, 23, 2.5, 0, Math.PI * 2);
-  context.fill();
-
   context.fillStyle = "#e88d8a";
   context.beginPath();
-  context.ellipse(50, 30, 3, 4, 0.2, 0, Math.PI * 2);
+  context.ellipse(21, -height + top + 24, 4, 2.5, 0, 0, Math.PI * 2);
   context.fill();
-
   context.restore();
 }
 
-function draw() {
-  drawBackground();
+function drawEnemy(enemy) {
+  if (!enemy.alive) return;
   context.save();
-  context.translate(-cameraX, 0);
-  drawWorld();
+  context.translate(enemy.x, enemy.y);
+  if (enemy.type === "boss") {
+    context.fillStyle = enemy.hitFlash > 0 ? "#fff" : "#804ba1";
+    context.fillRect(0, 20, enemy.width, enemy.height - 20);
+    context.beginPath();
+    context.arc(enemy.width / 2, 30, 38, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "#d4ff75";
+    context.beginPath();
+    context.arc(enemy.width / 2 - 13, 26, 5, 0, Math.PI * 2);
+    context.arc(enemy.width / 2 + 13, 26, 5, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "#4a205c";
+    context.fillRect(5, 4, enemy.width - 10, 12);
+    context.fillStyle = "#fff";
+    context.font = "bold 13px Trebuchet MS";
+    context.fillText(`${Math.max(0, 10 - enemy.hits)} hits left`, 6, -7);
+    context.restore();
+    return;
+  }
+
+  const colors = {
+    cat: "#bc8c5d", armored: "#8999aa", spiky: "#d5a34d",
+    green: "#5ba957", black: "#3d4149"
+  };
+  context.fillStyle = enemy.hitFlash > 0 ? "#fff" : colors[enemy.type];
+  if (enemy.type === "green" || enemy.type === "black") {
+    context.beginPath();
+    context.arc(enemy.width / 2, enemy.height / 2, enemy.width / 2, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "#332b25";
+    context.fillRect(enemy.width / 2 - 3, -5, 6, 8);
+  } else {
+    context.fillRect(3, 12, enemy.width - 6, enemy.height - 12);
+    context.beginPath();
+    context.arc(enemy.width / 2, 15, 17, 0, Math.PI * 2);
+    context.fill();
+    context.beginPath();
+    context.moveTo(7, 12);
+    context.lineTo(10, 0);
+    context.lineTo(20, 10);
+    context.moveTo(enemy.width - 7, 12);
+    context.lineTo(enemy.width - 10, 0);
+    context.lineTo(enemy.width - 20, 10);
+    context.fill();
+    context.fillStyle = enemy.type === "spiky" ? "#4c3131" : "#fff";
+    context.fillRect(enemy.width / 2 - 12, 9, 24, 7);
+    context.fillStyle = "#302a27";
+    context.fillRect(enemy.width / 2 - 6, 12, 4, 3);
+    context.fillRect(enemy.width / 2 + 4, 12, 4, 3);
+    if (enemy.type === "spiky") {
+      for (let x = 5; x < enemy.width; x += 12) {
+        context.beginPath();
+        context.moveTo(x, 8);
+        context.lineTo(x + 5, -2);
+        context.lineTo(x + 10, 8);
+        context.fill();
+      }
+    }
+  }
+  if (enemy.fuse > 0) {
+    context.fillStyle = "#fff";
+    context.font = "bold 12px Trebuchet MS";
+    context.fillText(enemy.fuse.toFixed(1), 0, -5);
+  }
   context.restore();
 }
 
-function gameLoop(frameTime) {
-  if (previousFrameTime === 0) previousFrameTime = frameTime;
-  const deltaSeconds = Math.min((frameTime - previousFrameTime) / 1000, 0.033);
-  previousFrameTime = frameTime;
+function drawLevel() {
+  const level = game.level;
+  drawBackground(level);
+  context.save();
+  context.translate(-game.cameraX, 0);
+  for (const pit of level.pits) {
+    context.fillStyle = level.area === "ocean" ? "#286f9b" : "#34433f";
+    context.fillRect(pit.x, FLOOR_Y, pit.width, VIEW_HEIGHT - FLOOR_Y);
+  }
+  for (const platform of level.platforms) {
+    context.fillStyle = level.area === "ocean" ? "#89674f" : level.area === "factory" ? "#686676" : "#8e5637";
+    context.fillRect(platform.x, platform.y, platform.width, platform.height);
+    context.fillStyle = platform.kind === "moving" ? "#ffe28a" : "#65ae59";
+    context.fillRect(platform.x, platform.y, platform.width, platform.kind === "ground" ? 12 : 8);
+    if (platform.kind === "moving") {
+      context.fillStyle = "#fff8d8";
+      context.fillRect(platform.x + 8, platform.y + 9, platform.width - 16, 3);
+    }
+  }
+  for (const hazard of level.hazards) {
+    context.fillStyle = hazard.kind === "thorns" ? "#547846" : "#725d48";
+    context.fillRect(hazard.x, hazard.y, hazard.width, hazard.height);
+    if (hazard.kind === "thorns") {
+      context.fillStyle = "#b9d36b";
+      for (let x = hazard.x; x < hazard.x + hazard.width; x += 14) {
+        context.beginPath();
+        context.moveTo(x, hazard.y + 12);
+        context.lineTo(x + 7, hazard.y - 7);
+        context.lineTo(x + 14, hazard.y + 12);
+        context.fill();
+      }
+    }
+  }
+  for (const coin of level.coins) {
+    if (coin.collected) continue;
+    context.fillStyle = "#f4c85c";
+    context.beginPath();
+    context.ellipse(coin.x + 9, coin.y + 9, 8, 10, 0, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "#fff0a1";
+    context.fillRect(coin.x + 7, coin.y + 3, 3, 12);
+  }
+  for (const block of level.questionBlocks) {
+    context.fillStyle = block.used ? "#9c8660" : "#e7ad46";
+    context.fillRect(block.x, block.y, block.width, block.height);
+    context.fillStyle = "#fff4d0";
+    context.font = "bold 23px Trebuchet MS";
+    context.fillText(block.used ? "·" : "?", block.x + 8, block.y + 25);
+  }
+  for (const switchItem of level.switches) {
+    context.fillStyle = switchItem.on ? "#76d377" : "#e95d54";
+    context.fillRect(switchItem.x, switchItem.y, switchItem.width, switchItem.height);
+    context.fillStyle = "#ffe99a";
+    context.fillRect(switchItem.x + 13, switchItem.y + 12, 8, 12);
+  }
+  if (level.pistolSecret && !game.pistolUnlocked) {
+    context.fillStyle = "#f4cf67";
+    context.fillRect(1010, 266, 42, 10);
+    context.fillRect(1023, 276, 12, 16);
+    context.fillStyle = "#fff4d0";
+    context.font = "bold 13px Trebuchet MS";
+    context.fillText("SECRET", 1005, 253);
+  }
+  for (const enemy of level.enemies) drawEnemy(enemy);
+  for (const projectile of level.projectiles) {
+    context.fillStyle = projectile.owner === "boss" ? "#56b94b" : "#f4cf67";
+    context.beginPath();
+    context.arc(projectile.x, projectile.y, projectile.owner === "boss" ? 9 : 5, 0, Math.PI * 2);
+    context.fill();
+  }
+  if (level.id % 3 === 0 && game.health !== null && !level.bowlCollected) {
+    context.fillStyle = "#f4eee0";
+    context.beginPath();
+    context.ellipse(1213, FLOOR_Y - 22, 15, 9, 0, 0, Math.PI * 2);
+    context.fill();
+  }
 
-  update(deltaSeconds);
-  draw();
-  requestAnimationFrame(gameLoop);
+  const goal = level.goal;
+  context.fillStyle = level.area === "ocean" ? "#edcd75" : "#a95f43";
+  context.fillRect(goal.x + 22, FLOOR_Y - 83, 55, 83);
+  context.fillStyle = "#604333";
+  context.beginPath();
+  context.moveTo(goal.x + 12, FLOOR_Y - 78);
+  context.lineTo(goal.x + 50, FLOOR_Y - 111);
+  context.lineTo(goal.x + 87, FLOOR_Y - 78);
+  context.closePath();
+  context.fill();
+  context.fillStyle = "#fff4d0";
+  context.font = "bold 12px Trebuchet MS";
+  context.fillText(level.goalType === "cabin" ? "CABIN" : level.area === "boss" ? "BATTLE" : "GOAL", goal.x + 20, FLOOR_Y - 88);
+
+  drawCotton();
+  context.restore();
+  drawHud(level);
 }
 
-requestAnimationFrame(gameLoop);
+function drawHud(level) {
+  context.fillStyle = "rgb(31 48 57 / 78%)";
+  context.fillRect(14, 12, 420, 72);
+  context.fillStyle = "#fff";
+  context.font = "bold 16px Trebuchet MS";
+  context.fillText(`${level.area.toUpperCase()} · ${level.id}/35  ${level.title}`, 26, 35);
+  context.font = "15px Trebuchet MS";
+  context.fillStyle = "#ffdc72";
+  context.fillText(`Coins: ${game.coins}   Level coins: ${level.coins.filter((coin) => coin.collected).length}/${level.coins.length}`, 26, 59);
+  if (game.health !== null && level.id >= 3) {
+    context.fillStyle = "#d74651";
+    context.fillRect(26, 67, 150, 8);
+    context.fillStyle = "#7de08a";
+    context.fillRect(26, 67, 150 * (game.health / game.maxHealth), 8);
+    context.fillStyle = "#fff";
+    context.font = "12px Trebuchet MS";
+    context.fillText(`Health ${game.health}/${game.maxHealth}`, 187, 76);
+  }
+  context.fillStyle = "#fff";
+  context.font = "13px Trebuchet MS";
+  const powerupText = game.pistolActive
+    ? `PISTOL ${game.ammo} (Shift off)`
+    : game.powerups.size
+      ? `${game.selectedPowerup} (Ctrl) · Alt changes`
+      : "Find ? blocks for powerups";
+  context.fillText(powerupText, 26, 102);
+  if (game.effects.Stand > 0) context.fillText(`Invincible ${Math.ceil(game.effects.Stand)}s`, 26, 121);
+  const barY = game.health === null ? 116 : 136;
+  for (const [index, name] of powerupNames.entries()) {
+    const x = 26 + index * 92;
+    context.fillStyle = game.powerups.has(name) ? "#49795e" : "#596269";
+    context.fillRect(x, barY, 82, 17);
+    context.fillStyle = "#fff";
+    context.font = "10px Trebuchet MS";
+    const cooldown = game.cooldowns[name] || 0;
+    context.fillText(game.powerups.has(name) ? `${name}${cooldown ? ` ${cooldown.toFixed(0)}s` : ""}` : `${name} —`, x + 4, barY + 12);
+  }
+  if (game.health === 1) {
+    context.save();
+    context.strokeStyle = `rgb(255 25 25 / ${0.5 + Math.sin(game.level.elapsed * 9) * 0.25})`;
+    context.lineWidth = 18;
+    context.strokeRect(8, 8, VIEW_WIDTH - 16, VIEW_HEIGHT - 16);
+    context.restore();
+  }
+}
+
+function frame(time) {
+  if (!game.lastFrame) game.lastFrame = time;
+  const deltaSeconds = Math.min((time - game.lastFrame) / 1000, 0.033);
+  game.lastFrame = time;
+  if (game.level && !canvas.hidden) {
+    update(deltaSeconds);
+    drawLevel();
+  }
+  requestAnimationFrame(frame);
+}
+
+renderMap();
+requestAnimationFrame(frame);
