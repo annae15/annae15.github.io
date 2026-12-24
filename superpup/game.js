@@ -50,6 +50,7 @@ const game = {
   pistolActive: false,
   ammo: 0,
   cameraX: 0,
+  cameraY: 0,
   keys: new Set(),
   pressed: new Set(),
   lastFrame: 0,
@@ -129,6 +130,7 @@ function startLevel(number) {
   });
   game.player = makePlayer();
   game.cameraX = 0;
+  game.cameraY = 0;
   game.paused = false;
   game.ended = false;
   game.won = false;
@@ -270,7 +272,7 @@ function dropPowerup(block) {
   statusMessage.textContent = `${name} powerup found! Press Ctrl to use it.`;
 }
 
-function checkCollections(previousBottom) {
+function checkCollections() {
   const player = game.player;
   const level = game.level;
   for (const coin of level.coins) {
@@ -283,15 +285,12 @@ function checkCollections(previousBottom) {
     }
   }
   for (const block of level.questionBlocks) {
-    const touchingX = player.x + player.width > block.x && player.x < block.x + block.width;
-    const hitFromBelow = player.vy < 0 && previousBottom >= block.y + block.height && player.y <= block.y + block.height;
-    if (!block.used && touchingX && hitFromBelow) {
-      player.vy = 120;
+    if (!block.used && player.hitBlockId === block.id) {
       dropPowerup(block);
     }
   }
   if (game.health !== null && level.id >= 3) {
-    const bowl = { x: 1200, y: FLOOR_Y - 36, width: 27, height: 27 };
+    const bowl = level.foodBowl;
     if (level.id % 3 === 0 && overlaps(player, bowl) && !level.bowlCollected) {
       level.bowlCollected = true;
       game.health = Math.min(game.maxHealth, game.health + 2);
@@ -357,6 +356,20 @@ function updateEnemies(deltaSeconds, previousBottom) {
     if (enemy.type !== "boss") {
       enemy.x += enemy.vx * deltaSeconds;
       if (enemy.x > enemy.startX + enemy.patrol || enemy.x < enemy.startX - enemy.patrol) enemy.vx *= -1;
+      const footX = enemy.x + enemy.width / 2;
+      const footing = level.platforms.find((platform) =>
+        footX >= platform.x && footX <= platform.x + platform.width &&
+        ["ground", "cave", "slope"].includes(platform.kind)
+      );
+      if (footing) {
+        const progress = footing.kind === "slope"
+          ? Math.max(0, Math.min(1, (footX - footing.x) / footing.width))
+          : 0;
+        const floorY = footing.kind === "slope"
+          ? footing.startY + (footing.endY - footing.startY) * progress
+          : footing.y;
+        enemy.y = floorY - enemy.height;
+      }
     } else {
       enemy.attackTimer += deltaSeconds;
       if (enemy.attackTimer >= 5) {
@@ -479,7 +492,7 @@ function update(deltaSeconds) {
     damage(1, "Thorns!");
   }
 
-  checkCollections(previousBottom);
+  checkCollections();
   for (const switchItem of level.switches) {
     if (overlaps(player, switchItem) && !switchItem.on) {
       switchItem.on = true;
@@ -491,6 +504,8 @@ function update(deltaSeconds) {
   updateProjectiles(deltaSeconds);
   updateGoal();
   game.cameraX = Math.max(0, Math.min(level.width - VIEW_WIDTH, player.x - VIEW_WIDTH * 0.32));
+  const cameraTargetY = Math.max(0, Math.min(140, player.y + player.height - FLOOR_Y));
+  game.cameraY += (cameraTargetY - game.cameraY) * Math.min(1, deltaSeconds * 6);
   game.messageTimer = Math.max(0, game.messageTimer - deltaSeconds);
   game.pressed.clear();
 }
@@ -521,6 +536,28 @@ function drawBackground(level) {
     context.ellipse(x, 355 + (i % 3) * 22, 130, 48, 0, 0, Math.PI * 2);
     context.fill();
   }
+  const ridgeColors = {
+    meadow: ["#b6d895", "#8fbc77"],
+    forest: ["#405b45", "#2f493b"],
+    ocean: ["#a8d8dd", "#80c1c8"],
+    factory: ["#887f85", "#615d70"],
+    castle: ["#494259", "#343047"],
+    boss: ["#542d58", "#3a2546"]
+  };
+  const ridges = ridgeColors[level.area] || ridgeColors.meadow;
+  for (let layer = 0; layer < ridges.length; layer += 1) {
+    context.fillStyle = ridges[layer];
+    context.beginPath();
+    context.moveTo(0, VIEW_HEIGHT);
+    for (let x = 0; x <= VIEW_WIDTH + 120; x += 120) {
+      const wave = Math.sin((x + level.id * 53 + layer * 81) / (105 + layer * 25)) * 32;
+      const y = 330 + layer * 42 + wave;
+      context.lineTo(x, y);
+    }
+    context.lineTo(VIEW_WIDTH, VIEW_HEIGHT);
+    context.closePath();
+    context.fill();
+  }
 }
 
 function drawCotton() {
@@ -530,26 +567,41 @@ function drawCotton() {
   const running = player.grounded && Math.abs(player.vx) > 5;
   const standing = game.effects.Stand > 0;
   const height = player.crouching ? 37 : standing ? 59 : 48;
-  const top = player.crouching ? 12 : 4;
 
   context.save();
   context.translate(player.x + player.width / 2, player.y + player.height);
   context.scale(player.facing, 1);
-  context.fillStyle = "rgb(35 49 47 / 19%)";
+  context.fillStyle = "rgb(35 49 47 / 22%)";
   context.beginPath();
-  context.ellipse(0, 2, 27, 5, 0, 0, Math.PI * 2);
+  context.ellipse(0, 2, 24, 5, 0, 0, Math.PI * 2);
   context.fill();
-  context.fillStyle = "#fffdf7";
+  const fur = context.createLinearGradient(-20, -height, 18, 0);
+  fur.addColorStop(0, "#fffefa");
+  fur.addColorStop(0.62, "#f7f4eb");
+  fur.addColorStop(1, "#ddd8cc");
+  context.fillStyle = fur;
+  context.strokeStyle = "#e5e0d6";
+  context.lineWidth = 1.2;
   context.beginPath();
-  context.ellipse(0, -height / 2 + 5, 23, height / 2, 0, 0, Math.PI * 2);
+  context.ellipse(-2, -height * 0.43, 20, height * 0.31, -0.12, 0, Math.PI * 2);
   context.fill();
-  context.fillStyle = "#fffdf7";
+  context.stroke();
+  context.fillStyle = fur;
   context.beginPath();
-  context.arc(-21, -height / 2 + 6, 8, 0, Math.PI * 2);
+  context.ellipse(-20, -height * 0.48, 7, 6, -0.35, 0, Math.PI * 2);
+  context.ellipse(-16, -height * 0.67, 6, 7, 0.3, 0, Math.PI * 2);
+  context.ellipse(-7, -height * 0.75, 7, 7, -0.2, 0, Math.PI * 2);
+  context.ellipse(4, -height * 0.76, 7, 6, 0.25, 0, Math.PI * 2);
+  context.ellipse(16, -height * 0.68, 6, 7, 0.45, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = "#d7c2ba";
+  context.beginPath();
+  context.ellipse(8, -height * 0.63, 5.5, 9, -0.3, 0, Math.PI * 2);
+  context.ellipse(20, -height * 0.65, 5, 8, 0.28, 0, Math.PI * 2);
   context.fill();
 
-  context.strokeStyle = "#eee9df";
-  context.lineWidth = 7;
+  context.strokeStyle = "#cfcac0";
+  context.lineWidth = 5;
   context.lineCap = "round";
   for (const [legX, phase] of [[-16, 0], [-6, Math.PI], [7, Math.PI], [17, 0]]) {
     const kick = running ? Math.sin(player.animation + phase) * 7 : 0;
@@ -559,22 +611,62 @@ function drawCotton() {
     context.lineTo(legX + kick, -6);
     context.lineTo(legX + kick * 1.3, -1);
     context.stroke();
+    context.fillStyle = "#f4f0e8";
+    context.beginPath();
+    context.ellipse(legX + kick * 1.3, -1, 4, 2.5, 0, 0, Math.PI * 2);
+    context.fill();
   }
+  context.fillStyle = "#f5f1e9";
   context.beginPath();
-  context.arc(12, -height + top + 14, 17, 0, Math.PI * 2);
+  context.arc(12, -height + 18, 14, 0, Math.PI * 2);
   context.fill();
+  context.strokeStyle = "#e2ddd4";
+  context.lineWidth = 1;
+  context.stroke();
+  context.fillStyle = fur;
   context.beginPath();
-  context.arc(0, -height + top + 3, 10, 0, Math.PI * 2);
-  context.arc(23, -height + top + 4, 10, 0, Math.PI * 2);
+  context.arc(1, -height + 7, 8, 0, Math.PI * 2);
+  context.arc(12, -height + 3, 8, 0, Math.PI * 2);
+  context.arc(23, -height + 7, 8, 0, Math.PI * 2);
   context.fill();
-  context.fillStyle = "#34302d";
+  context.fillStyle = "#a58b80";
   context.beginPath();
-  context.arc(19, -height + top + 11, 2.2, 0, Math.PI * 2);
-  context.arc(28, -height + top + 19, 2.8, 0, Math.PI * 2);
+  context.ellipse(19, -height + 18, 3.1, 2.2, 0, 0, Math.PI * 2);
   context.fill();
-  context.fillStyle = "#e88d8a";
+  context.fillStyle = "#191c20";
   context.beginPath();
-  context.ellipse(21, -height + top + 24, 4, 2.5, 0, 0, Math.PI * 2);
+  context.ellipse(25, -height + 26, 3.2, 2.5, 0, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = "#fff";
+  context.beginPath();
+  context.arc(26, -height + 27, 0.9, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = "#171717";
+  context.beginPath();
+  context.moveTo(31, -height + 30);
+  context.lineTo(36, -height + 28);
+  context.lineTo(32, -height + 34);
+  context.closePath();
+  context.fill();
+  context.strokeStyle = "#776c65";
+  context.lineWidth = 0.8;
+  context.beginPath();
+  context.moveTo(30, -height + 35);
+  context.quadraticCurveTo(27, -height + 39, 23, -height + 36);
+  context.stroke();
+  context.strokeStyle = "#fff";
+  context.lineWidth = 2.2;
+  context.beginPath();
+  context.moveTo(-2, -height + 34);
+  context.lineTo(25, -height + 34);
+  context.stroke();
+  context.fillStyle = "#dfb64c";
+  context.beginPath();
+  context.arc(12, -height + 37, 3.2, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = "#fff4ca";
+  context.beginPath();
+  context.arc(12, -height + 37, 1.5, 0, Math.PI * 2);
   context.fill();
   context.restore();
 }
@@ -584,18 +676,51 @@ function drawEnemy(enemy) {
   context.save();
   context.translate(enemy.x, enemy.y);
   if (enemy.type === "boss") {
-    context.fillStyle = enemy.hitFlash > 0 ? "#fff" : "#804ba1";
-    context.fillRect(0, 20, enemy.width, enemy.height - 20);
+    const alien = context.createLinearGradient(0, 15, 0, enemy.height);
+    alien.addColorStop(0, enemy.hitFlash > 0 ? "#fff" : "#b17cc1");
+    alien.addColorStop(1, "#49365d");
+    context.fillStyle = alien;
     context.beginPath();
-    context.arc(enemy.width / 2, 30, 38, 0, Math.PI * 2);
+    context.ellipse(enemy.width / 2, 70, 43, 36, 0, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "#4a3158";
+    for (let i = 0; i < 4; i += 1) {
+      context.beginPath();
+      context.ellipse(17 + i * 26, 95, 9, 18, (i - 1.5) * 0.12, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.fillStyle = "#6f477f";
+    context.beginPath();
+    context.ellipse(enemy.width / 2, 34, 39, 31, 0, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "#382949";
+    context.beginPath();
+    context.moveTo(20, 19);
+    context.lineTo(10, 0);
+    context.lineTo(35, 14);
+    context.lineTo(enemy.width - 35, 14);
+    context.lineTo(enemy.width - 10, 0);
+    context.lineTo(enemy.width - 20, 22);
     context.fill();
     context.fillStyle = "#d4ff75";
     context.beginPath();
-    context.arc(enemy.width / 2 - 13, 26, 5, 0, Math.PI * 2);
-    context.arc(enemy.width / 2 + 13, 26, 5, 0, Math.PI * 2);
+    context.ellipse(enemy.width / 2 - 14, 34, 8, 4, -0.15, 0, Math.PI * 2);
+    context.ellipse(enemy.width / 2 + 14, 34, 8, 4, 0.15, 0, Math.PI * 2);
     context.fill();
-    context.fillStyle = "#4a205c";
-    context.fillRect(5, 4, enemy.width - 10, 12);
+    context.fillStyle = "#20202a";
+    context.beginPath();
+    context.arc(enemy.width / 2 - 14, 34, 2.1, 0, Math.PI * 2);
+    context.arc(enemy.width / 2 + 14, 34, 2.1, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "#c49a49";
+    context.beginPath();
+    context.moveTo(12, 7);
+    context.lineTo(enemy.width / 2, 15);
+    context.lineTo(enemy.width - 12, 7);
+    context.lineTo(enemy.width - 23, 19);
+    context.lineTo(23, 19);
+    context.closePath();
+    context.fill();
     context.fillStyle = "#fff";
     context.font = "bold 13px Trebuchet MS";
     context.fillText(`${Math.max(0, 10 - enemy.hits)} hits left`, 6, -7);
@@ -607,37 +732,133 @@ function drawEnemy(enemy) {
     cat: "#bc8c5d", armored: "#8999aa", spiky: "#d5a34d",
     green: "#5ba957", black: "#3d4149"
   };
-  context.fillStyle = enemy.hitFlash > 0 ? "#fff" : colors[enemy.type];
   if (enemy.type === "green" || enemy.type === "black") {
+    const grenade = context.createRadialGradient(
+      enemy.width * 0.32, enemy.height * 0.26, 2,
+      enemy.width / 2, enemy.height / 2, enemy.width / 2
+    );
+    grenade.addColorStop(0, enemy.hitFlash > 0 ? "#fff" : "#c1e885");
+    grenade.addColorStop(0.4, enemy.hitFlash > 0 ? "#fff" : colors[enemy.type]);
+    grenade.addColorStop(1, enemy.hitFlash > 0 ? "#ddd" : "#252932");
+    context.fillStyle = grenade;
     context.beginPath();
     context.arc(enemy.width / 2, enemy.height / 2, enemy.width / 2, 0, Math.PI * 2);
     context.fill();
-    context.fillStyle = "#332b25";
-    context.fillRect(enemy.width / 2 - 3, -5, 6, 8);
+    context.fillStyle = "#77746c";
+    context.fillRect(enemy.width / 2 - 4, -5, 8, 8);
+    context.fillStyle = "#d8c17a";
+    context.fillRect(enemy.width / 2 - 2, -7, 4, 4);
+    context.strokeStyle = "#f2aa48";
+    context.lineWidth = 2;
+    context.beginPath();
+    context.moveTo(enemy.width / 2 + 1, -7);
+    context.quadraticCurveTo(enemy.width / 2 + 8, -13, enemy.width / 2 + 5, -18);
+    context.stroke();
+    context.fillStyle = "#fff0a8";
+    context.beginPath();
+    context.arc(enemy.width / 2 + 5, -18, 2, 0, Math.PI * 2);
+    context.fill();
   } else {
-    context.fillRect(3, 12, enemy.width - 6, enemy.height - 12);
+    const colorsForCat = {
+      cat: ["#e6c79e", "#9a6544"],
+      armored: ["#dce5eb", "#61717e"],
+      spiky: ["#f4d39a", "#b77b31"]
+    }[enemy.type];
+    const coat = context.createLinearGradient(0, 3, 0, enemy.height);
+    coat.addColorStop(0, enemy.hitFlash > 0 ? "#fff" : colorsForCat[0]);
+    coat.addColorStop(1, enemy.hitFlash > 0 ? "#fff" : colorsForCat[1]);
+    context.fillStyle = coat;
     context.beginPath();
-    context.arc(enemy.width / 2, 15, 17, 0, Math.PI * 2);
+    context.ellipse(enemy.width * 0.43, enemy.height * 0.65, enemy.width * 0.36, 13, -0.08, 0, Math.PI * 2);
     context.fill();
+    context.fillStyle = enemy.hitFlash > 0 ? "#fff" : colorsForCat[1];
+    context.strokeStyle = enemy.hitFlash > 0 ? "#fff" : colorsForCat[1];
+    context.lineWidth = 3.2;
+    context.lineCap = "round";
+    for (const [legX, phase] of [[10, 0], [21, Math.PI], [32, Math.PI], [42, 0]]) {
+      const step = Math.sin(game.level.elapsed * 9 + phase) * 2;
+      context.beginPath();
+      context.moveTo(legX, 24);
+      context.lineTo(legX + step, enemy.height - 7);
+      context.lineTo(legX + step + 3, enemy.height - 4);
+      context.stroke();
+    }
+    context.strokeStyle = coat;
+    context.lineWidth = 4;
     context.beginPath();
-    context.moveTo(7, 12);
-    context.lineTo(10, 0);
-    context.lineTo(20, 10);
-    context.moveTo(enemy.width - 7, 12);
-    context.lineTo(enemy.width - 10, 0);
-    context.lineTo(enemy.width - 20, 10);
+    context.moveTo(7, 25);
+    context.bezierCurveTo(-9, 17, 4, 7, 1, 2);
+    context.stroke();
+    context.fillStyle = coat;
+    context.beginPath();
+    context.ellipse(enemy.width * 0.67, 15, 16, 13, 0.05, 0, Math.PI * 2);
     context.fill();
-    context.fillStyle = enemy.type === "spiky" ? "#4c3131" : "#fff";
-    context.fillRect(enemy.width / 2 - 12, 9, 24, 7);
-    context.fillStyle = "#302a27";
-    context.fillRect(enemy.width / 2 - 6, 12, 4, 3);
-    context.fillRect(enemy.width / 2 + 4, 12, 4, 3);
+    context.strokeStyle = colorsForCat[1];
+    context.lineWidth = 1;
+    context.stroke();
+    context.fillStyle = enemy.hitFlash > 0 ? "#fff" : colorsForCat[0];
+    context.beginPath();
+    context.moveTo(enemy.width * 0.46, 8);
+    context.lineTo(enemy.width * 0.49, -3);
+    context.quadraticCurveTo(enemy.width * 0.52, -6, enemy.width * 0.6, 7);
+    context.closePath();
+    context.moveTo(enemy.width * 0.73, 7);
+    context.lineTo(enemy.width * 0.84, -3);
+    context.quadraticCurveTo(enemy.width * 0.89, -5, enemy.width * 0.9, 11);
+    context.closePath();
+    context.fill();
+    context.fillStyle = "#d89b9a";
+    context.beginPath();
+    context.ellipse(enemy.width * 0.52, 5, 2, 4, -0.2, 0, Math.PI * 2);
+    context.ellipse(enemy.width * 0.83, 5, 2, 4, 0.2, 0, Math.PI * 2);
+    context.fill();
+    if (enemy.type === "armored") {
+      context.fillStyle = "#6d7d8b";
+      context.beginPath();
+      context.ellipse(enemy.width * 0.43, 17, 14, 13, 0, Math.PI, Math.PI * 2);
+      context.fill();
+      context.fillStyle = "#dbe4eb";
+      context.fillRect(enemy.width * 0.43 - 2, 7, 4, 13);
+    }
     if (enemy.type === "spiky") {
-      for (let x = 5; x < enemy.width; x += 12) {
+      context.fillStyle = "#522f35";
+      context.fillRect(8, 22, enemy.width - 14, 5);
+    }
+    context.fillStyle = "#f7f2e7";
+    context.beginPath();
+    context.ellipse(enemy.width * 0.73, 17, 7, 5, 0, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "#352e2a";
+    context.beginPath();
+    context.ellipse(enemy.width * 0.68, 13, 2, 2.8, 0, 0, Math.PI * 2);
+    context.ellipse(enemy.width * 0.82, 13, 2, 2.8, 0, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "#5a3937";
+    context.beginPath();
+    context.moveTo(enemy.width * 0.74, 19);
+    context.lineTo(enemy.width * 0.78, 21);
+    context.lineTo(enemy.width * 0.72, 21);
+    context.closePath();
+    context.fill();
+    context.strokeStyle = "#f0e7d8";
+    context.lineWidth = 0.7;
+    context.beginPath();
+    context.moveTo(enemy.width * 0.72, 21);
+    context.lineTo(enemy.width * 0.66, 23);
+    context.moveTo(enemy.width * 0.72, 21);
+    context.lineTo(enemy.width * 0.79, 23);
+    context.moveTo(enemy.width * 0.7, 21);
+    context.lineTo(enemy.width * 0.62, 20);
+    context.moveTo(enemy.width * 0.78, 21);
+    context.lineTo(enemy.width * 0.86, 20);
+    context.stroke();
+    if (enemy.type === "spiky") {
+      context.fillStyle = "#f1c15c";
+      for (let x = 7; x < enemy.width - 4; x += 11) {
         context.beginPath();
-        context.moveTo(x, 8);
-        context.lineTo(x + 5, -2);
-        context.lineTo(x + 10, 8);
+        context.moveTo(x, 23);
+        context.lineTo(x + 4, 14);
+        context.lineTo(x + 8, 23);
         context.fill();
       }
     }
@@ -654,16 +875,78 @@ function drawLevel() {
   const level = game.level;
   drawBackground(level);
   context.save();
-  context.translate(-game.cameraX, 0);
+  context.translate(-game.cameraX, -game.cameraY);
+  for (const cave of level.caves) {
+    const roofY = cave.floorY - 155;
+    const chamber = context.createLinearGradient(0, roofY, 0, cave.floorY + 120);
+    chamber.addColorStop(0, "#243044");
+    chamber.addColorStop(0.65, "#344050");
+    chamber.addColorStop(1, "#514d50");
+    context.fillStyle = chamber;
+    context.fillRect(cave.x, roofY, cave.width, cave.floorY - roofY + 120);
+    context.fillStyle = "#1b2638";
+    context.beginPath();
+    context.moveTo(cave.x, roofY + 22);
+    for (let x = cave.x; x <= cave.x + cave.width + 35; x += 35) {
+      const tooth = 12 + ((Math.floor(x / 35) + level.id) % 3) * 11;
+      context.lineTo(x, roofY + tooth);
+      context.lineTo(x + 17, roofY + 2);
+    }
+    context.lineTo(cave.x + cave.width, roofY);
+    context.closePath();
+    context.fill();
+    for (let index = 0; index < 5; index += 1) {
+      const crystalX = cave.x + 50 + index * ((cave.width - 100) / 4);
+      const crystalY = cave.floorY - 78 - (index % 2) * 27;
+      context.fillStyle = index % 2 ? "#68c5c1" : "#8cc8e5";
+      context.beginPath();
+      context.moveTo(crystalX, crystalY + 12);
+      context.lineTo(crystalX + 8, crystalY - 13);
+      context.lineTo(crystalX + 16, crystalY + 12);
+      context.closePath();
+      context.fill();
+      context.fillStyle = "rgb(123 205 220 / 16%)";
+      context.beginPath();
+      context.ellipse(crystalX + 8, crystalY + 3, 22, 27, 0, 0, Math.PI * 2);
+      context.fill();
+    }
+  }
   for (const pit of level.pits) {
     context.fillStyle = level.area === "ocean" ? "#286f9b" : "#34433f";
     context.fillRect(pit.x, FLOOR_Y, pit.width, VIEW_HEIGHT - FLOOR_Y);
   }
   for (const platform of level.platforms) {
-    context.fillStyle = level.area === "ocean" ? "#89674f" : level.area === "factory" ? "#686676" : "#8e5637";
-    context.fillRect(platform.x, platform.y, platform.width, platform.height);
-    context.fillStyle = platform.kind === "moving" ? "#ffe28a" : "#65ae59";
-    context.fillRect(platform.x, platform.y, platform.width, platform.kind === "ground" ? 12 : 8);
+    const soil = platform.kind === "cave" ? "#61584e" :
+      level.area === "ocean" ? "#89674f" : level.area === "factory" ? "#686676" : "#8e5637";
+    const surface = platform.kind === "moving" ? "#ffe28a" :
+      platform.kind === "cave" ? "#9a8065" :
+        level.area === "ocean" ? "#c39b69" : "#65ae59";
+    if (platform.kind === "slope") {
+      const bottom = Math.max(VIEW_HEIGHT + game.cameraY, platform.startY, platform.endY) + 140;
+      context.fillStyle = soil;
+      context.beginPath();
+      context.moveTo(platform.x, platform.startY);
+      context.lineTo(platform.x + platform.width, platform.endY);
+      context.lineTo(platform.x + platform.width, bottom);
+      context.lineTo(platform.x, bottom);
+      context.closePath();
+      context.fill();
+      context.strokeStyle = surface;
+      context.lineWidth = 11;
+      context.lineCap = "round";
+      context.beginPath();
+      context.moveTo(platform.x, platform.startY);
+      context.lineTo(platform.x + platform.width, platform.endY);
+      context.stroke();
+    } else {
+      context.fillStyle = soil;
+      const depth = platform.kind === "ground" || platform.kind === "cave"
+        ? Math.max(platform.height, VIEW_HEIGHT + game.cameraY + 140 - platform.y)
+        : platform.height;
+      context.fillRect(platform.x, platform.y, platform.width, depth);
+      context.fillStyle = surface;
+      context.fillRect(platform.x, platform.y, platform.width, platform.kind === "ground" ? 12 : 8);
+    }
     if (platform.kind === "moving") {
       context.fillStyle = "#fff8d8";
       context.fillRect(platform.x + 8, platform.y + 9, platform.width - 16, 3);
@@ -695,9 +978,17 @@ function drawLevel() {
   for (const block of level.questionBlocks) {
     context.fillStyle = block.used ? "#9c8660" : "#e7ad46";
     context.fillRect(block.x, block.y, block.width, block.height);
-    context.fillStyle = "#fff4d0";
-    context.font = "bold 23px Trebuchet MS";
-    context.fillText(block.used ? "·" : "?", block.x + 8, block.y + 25);
+    context.fillStyle = block.used ? "#78664f" : "#bb762d";
+    context.fillRect(block.x, block.y + block.height - 5, block.width, 5);
+    context.fillRect(block.x + block.width - 5, block.y, 5, block.height);
+    context.fillStyle = block.used ? "#b6a27c" : "#ffe28a";
+    context.fillRect(block.x + 3, block.y + 3, block.width - 8, 4);
+    context.fillRect(block.x + 3, block.y + 3, 4, block.height - 8);
+    context.fillStyle = block.used ? "#e4d1a7" : "#fff8df";
+    context.font = "bold 25px Trebuchet MS";
+    context.textAlign = "center";
+    context.fillText(block.used ? "·" : "?", block.x + block.width / 2, block.y + 28);
+    context.textAlign = "start";
   }
   for (const switchItem of level.switches) {
     context.fillStyle = switchItem.on ? "#76d377" : "#e95d54";
@@ -721,25 +1012,33 @@ function drawLevel() {
     context.fill();
   }
   if (level.id % 3 === 0 && game.health !== null && !level.bowlCollected) {
+    const bowl = level.foodBowl;
     context.fillStyle = "#f4eee0";
     context.beginPath();
-    context.ellipse(1213, FLOOR_Y - 22, 15, 9, 0, 0, Math.PI * 2);
+    context.ellipse(bowl.x + bowl.width / 2, bowl.y + bowl.height / 2, 15, 9, 0, 0, Math.PI * 2);
+    context.fill();
+    context.strokeStyle = "#b5a697";
+    context.lineWidth = 2;
+    context.stroke();
+    context.fillStyle = "#e9b96a";
+    context.beginPath();
+    context.ellipse(bowl.x + bowl.width / 2, bowl.y + bowl.height / 2 - 3, 8, 3, 0, 0, Math.PI * 2);
     context.fill();
   }
 
   const goal = level.goal;
   context.fillStyle = level.area === "ocean" ? "#edcd75" : "#a95f43";
-  context.fillRect(goal.x + 22, FLOOR_Y - 83, 55, 83);
+  context.fillRect(goal.x + 22, goal.y + 7, 55, 83);
   context.fillStyle = "#604333";
   context.beginPath();
-  context.moveTo(goal.x + 12, FLOOR_Y - 78);
-  context.lineTo(goal.x + 50, FLOOR_Y - 111);
-  context.lineTo(goal.x + 87, FLOOR_Y - 78);
+  context.moveTo(goal.x + 12, goal.y + 7);
+  context.lineTo(goal.x + 50, goal.y - 21);
+  context.lineTo(goal.x + 87, goal.y + 7);
   context.closePath();
   context.fill();
   context.fillStyle = "#fff4d0";
   context.font = "bold 12px Trebuchet MS";
-  context.fillText(level.goalType === "cabin" ? "CABIN" : level.area === "boss" ? "BATTLE" : "GOAL", goal.x + 20, FLOOR_Y - 88);
+  context.fillText(level.goalType === "cabin" ? "CABIN" : level.area === "boss" ? "BATTLE" : "GOAL", goal.x + 20, goal.y + 2);
 
   drawCotton();
   context.restore();
