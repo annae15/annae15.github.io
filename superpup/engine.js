@@ -19,6 +19,44 @@ export function makePlayer() {
   };
 }
 
+const layouts = [
+  { name: "rolling-hills", hills: 2, ledges: 3, gaps: 1 },
+  { name: "cave-trail", cave: true, ledges: 4, gaps: 0 },
+  { name: "ridge-run", hills: 3, ledges: 5, gaps: 0 },
+  { name: "stepping-stones", hills: 1, ledges: 6, gaps: 3 },
+  { name: "cave-and-ridge", cave: true, hills: 1, ledges: 4, gaps: 1 },
+  { name: "broken-path", hills: 2, ledges: 4, gaps: 4 },
+  { name: "high-trail", hills: 2, ledges: 6, gaps: 1 },
+  { name: "sunken-crossing", cave: true, ledges: 3, gaps: 0 }
+];
+
+function getLayout(definition) {
+  const index = (definition.id * 5 + Math.floor(definition.id / 7)) % layouts.length;
+  return { ...layouts[index], index };
+}
+
+function makeSlope(id, x, width, startY, endY) {
+  return {
+    id, x, y: Math.min(startY, endY), startY, endY, width,
+    height: Math.abs(endY - startY) || 1, kind: "slope", dx: 0
+  };
+}
+
+function surfaceYAt(platform, x) {
+  if (platform.kind === "slope") {
+    const progress = Math.max(0, Math.min(1, (x - platform.x) / platform.width));
+    return platform.startY + (platform.endY - platform.startY) * progress;
+  }
+  return platform.y;
+}
+
+function findSurface(platforms, x) {
+  return platforms.find((platform) =>
+    x >= platform.x && x <= platform.x + platform.width &&
+    platform.kind !== "moving"
+  );
+}
+
 function makeEnemy(type, x, floorY, index) {
   const sizes = {
     cat: [48, 38], armored: [52, 42], spiky: [52, 42],
@@ -33,17 +71,30 @@ function makeEnemy(type, x, floorY, index) {
   };
 }
 
-function makePlatforms(definition) {
+function makePlatforms(definition, layout, pits, caves, slopes) {
   const platforms = [];
+  const cutouts = [...pits, ...slopes, ...caves].map((item) => ({
+    start: item.x, end: item.x + item.width
+  })).sort((a, b) => a.start - b.start);
+  const merged = [];
+  for (const cutout of cutouts) {
+    const previous = merged[merged.length - 1];
+    if (previous && cutout.start <= previous.end) {
+      previous.end = Math.max(previous.end, cutout.end);
+    } else {
+      merged.push({ ...cutout });
+    }
+  }
+
   let groundStart = 0;
-  for (const pit of definition.pits) {
-    if (pit.x > groundStart) {
+  for (const cutout of merged) {
+    if (cutout.start > groundStart) {
       platforms.push({
         id: groundStart === 0 ? "ground" : `ground-${groundStart}`,
-        x: groundStart, y: FLOOR_Y, width: pit.x - groundStart, height: 100, kind: "ground", dx: 0
+        x: groundStart, y: FLOOR_Y, width: cutout.start - groundStart, height: 100, kind: "ground", dx: 0
       });
     }
-    groundStart = pit.x + pit.width;
+    groundStart = cutout.end;
   }
   if (groundStart < definition.width) {
     platforms.push({
@@ -51,31 +102,54 @@ function makePlatforms(definition) {
       x: groundStart, y: FLOOR_Y, width: definition.width - groundStart, height: 100, kind: "ground", dx: 0
     });
   }
-  const count = Math.floor(definition.width / 360);
-  for (let i = 1; i < count; i += 1) {
-    const x = i * 360 + (i % 2) * 55;
-    const y = FLOOR_Y - 70 - ((i * 43) % 80);
+
+  platforms.push(...slopes);
+  for (const cave of caves) {
+    platforms.push(
+      makeSlope(`cave-entry-${cave.id}`, cave.x, cave.rampWidth, FLOOR_Y, cave.floorY),
+      {
+        id: `cave-floor-${cave.id}`, x: cave.x + cave.rampWidth, y: cave.floorY,
+        width: cave.width - cave.rampWidth * 2, height: 100, kind: "cave", dx: 0
+      },
+      makeSlope(
+        `cave-exit-${cave.id}`, cave.x + cave.width - cave.rampWidth,
+        cave.rampWidth, cave.floorY, FLOOR_Y
+      )
+    );
+  }
+
+  for (let i = 0; i < layout.ledges; i += 1) {
+    const x = 300 + i * ((definition.width - 600) / Math.max(1, layout.ledges - 1));
+    const surface = findSurface(platforms, x + 70);
+    const y = Math.min(
+      (surface ? surfaceYAt(surface, x + 70) : FLOOR_Y) - 80 - ((i * 37 + definition.id * 13) % 75),
+      FLOOR_Y - 70
+    );
     platforms.push({
-      id: `ledge-${i}`, x, y, width: 130 + (i % 3) * 18, height: 16,
-      kind: definition.area === "ocean" && i % 3 === 0 ? "moving" : "ledge",
+      id: `ledge-${i}`, x, y, width: 120 + ((i + definition.id) % 3) * 24, height: 16,
+      kind: definition.area === "ocean" && (i + definition.id) % 2 === 0 ? "moving" : "ledge",
       baseX: x, phase: i * 0.9, dx: 0
     });
   }
   return platforms;
 }
 
-function makeCoins(definition) {
+function makeCoins(definition, platforms) {
   const count = 60 + (definition.id % 11);
   const coins = [];
   for (let i = 0; i < count; i += 1) {
     const x = 170 + i * ((definition.width - 360) / count);
     const arc = i % 7 === 0 ? 70 : i % 3 === 0 ? 32 : 0;
-    coins.push({ id: `coin-${i}`, x, y: FLOOR_Y - 35 - arc, width: 18, height: 18, collected: false });
+    const surface = findSurface(platforms, x + 9);
+    const surfaceY = surface ? surfaceYAt(surface, x + 9) : FLOOR_Y;
+    coins.push({
+      id: `coin-${i}`, x, y: surfaceY - 35 - arc, width: 18, height: 18, collected: false
+    });
   }
   return coins;
 }
 
-function makeEnemies(definition) {
+function makeEnemies(definition, platforms) {
   if (definition.boss) return [makeEnemy("boss", definition.width - 370, FLOOR_Y, 0)];
   if (definition.enemyCount === 0) return [];
   const roster = definition.area === "forest"
@@ -88,41 +162,91 @@ function makeEnemies(definition) {
   return Array.from({ length: definition.enemyCount }, (_, index) => {
     const type = roster[index % roster.length];
     const x = 420 + index * ((definition.width - 720) / Math.max(1, definition.enemyCount));
-    return makeEnemy(type, x, FLOOR_Y, index);
+    const size = type === "green" || type === "black" ? 30 : 48;
+    const surface = findSurface(platforms, x + size / 2);
+    const floorY = surface ? surfaceYAt(surface, x + size / 2) : FLOOR_Y;
+    return makeEnemy(type, x, floorY, index);
   });
 }
 
 export function createLevel(definition) {
-  const pits = definition.area === "meadow" || definition.area === "boss"
-    ? []
-    : [940, 1880, 2820].map((x, index) => ({ x: x + (definition.id % 3) * 22, width: 76 + (index % 2) * 18 }));
-  const completeDefinition = { ...definition, pits };
-  const platforms = makePlatforms(completeDefinition);
+  const layout = getLayout(definition);
+  const width = definition.width;
+  const isSafeWorld = definition.area === "meadow" || definition.area === "boss";
+  const gapCount = isSafeWorld ? 0 : layout.gaps;
+  const pits = Array.from({ length: gapCount }, (_, index) => ({
+    x: Math.round(width * (0.25 + index * 0.19)) + (definition.id % 3) * 22,
+    width: 72 + ((index + definition.id) % 3) * 26
+  }));
+  const caves = layout.cave && !isSafeWorld
+    ? [{
+      id: definition.id,
+      x: Math.round(width * (0.34 + (definition.id % 3) * 0.035)),
+      width: 500 + (definition.id % 3) * 60,
+      rampWidth: 125,
+      floorY: FLOOR_Y + 55
+    }]
+    : [];
+  const slopes = [];
+  for (let index = 0; index < (definition.area === "boss" ? 0 : layout.hills || 0); index += 1) {
+    const hillX = Math.round(width * (
+      0.16 + index * (0.57 / Math.max(1, (layout.hills || 1) - 1))
+    ));
+    const rise = 54 + ((definition.id + index * 17) % 4) * 15;
+    const rampWidth = 135 + ((definition.id + index) % 3) * 25;
+    const direction = (index + definition.id) % 2 === 0 ? -1 : 1;
+    const peakY = FLOOR_Y + direction * rise;
+    slopes.push(
+      makeSlope(`hill-up-${index}`, hillX, rampWidth, FLOOR_Y, peakY),
+      makeSlope(`hill-down-${index}`, hillX + rampWidth, rampWidth, peakY, FLOOR_Y)
+    );
+  }
+  const completeDefinition = { ...definition, pits, caves, layout: layout.name };
+  const platforms = makePlatforms(completeDefinition, layout, pits, caves, slopes);
   const questionBlocks = [];
-  for (let x = 470, index = 0; x < definition.width - 500; x += 640, index += 1) {
+  const blockCount = Math.max(3, Math.floor(width / 720));
+  for (let index = 0; index < blockCount; index += 1) {
+    const x = 350 + index * ((width - 700) / Math.max(1, blockCount - 1));
+    const surface = findSurface(platforms, x + 17);
+    const surfaceY = surface ? surfaceYAt(surface, x + 17) : FLOOR_Y;
     questionBlocks.push({
-      id: `question-${index}`, x, y: FLOOR_Y - 178 - (index % 2) * 28,
-      width: 34, height: 34, used: false
+      id: `question-${index}`, x, y: surfaceY - 104 - ((index + definition.id) % 2) * 16,
+      width: 38, height: 38, used: false, kind: "question"
     });
   }
   const hazards = [];
   if (definition.area === "forest" || definition.area === "castle" || definition.area === "factory") {
     for (let x = 720; x < definition.width - 300; x += 1080) {
-      hazards.push({ id: `thorns-${x}`, x, y: FLOOR_Y - 12, width: 100, height: 12, kind: "thorns" });
+      const surface = findSurface(platforms, x + 50);
+      const surfaceY = surface ? surfaceYAt(surface, x + 50) : FLOOR_Y;
+      hazards.push({ id: `thorns-${x}`, x, y: surfaceY - 12, width: 100, height: 12, kind: "thorns" });
     }
   }
   if (definition.area === "factory") {
-    hazards.push({ id: "mud-1", x: 920, y: FLOOR_Y - 8, width: 180, height: 8, kind: "mud" });
+    const surface = findSurface(platforms, 1010);
+    hazards.push({
+      id: "mud-1", x: 920, y: (surface ? surfaceYAt(surface, 1010) : FLOOR_Y) - 8,
+      width: 180, height: 8, kind: "mud"
+    });
   }
+  const bowlX = 1200;
+  const bowlSurface = findSurface(platforms, bowlX + 13);
+  const bowlY = (bowlSurface ? surfaceYAt(bowlSurface, bowlX + 13) : FLOOR_Y) - 36;
+  const goalSurface = findSurface(platforms, width - 85);
+  const goalY = (goalSurface ? surfaceYAt(goalSurface, width - 85) : FLOOR_Y) - 90;
+  const switchX = width * 0.55;
+  const switchSurface = findSurface(platforms, switchX + 17);
+  const switchY = (switchSurface ? surfaceYAt(switchSurface, switchX + 17) : FLOOR_Y) - 58;
   return {
     ...completeDefinition,
     platforms,
-    coins: makeCoins(definition),
-    enemies: makeEnemies(definition),
+    coins: makeCoins(definition, platforms),
+    enemies: makeEnemies(definition, platforms),
     questionBlocks,
     hazards,
-    goal: { x: definition.width - 130, y: FLOOR_Y - 90, width: 90, height: 90 },
-    switches: definition.switches ? [{ x: definition.width * 0.55, y: FLOOR_Y - 58, width: 34, height: 58, on: false }] : [],
+    goal: { x: definition.width - 130, y: goalY, width: 90, height: 90 },
+    foodBowl: { x: bowlX, y: bowlY, width: 27, height: 27 },
+    switches: definition.switches ? [{ x: switchX, y: switchY, width: 34, height: 58, on: false }] : [],
     projectiles: [],
     elapsed: 0
   };
@@ -141,7 +265,9 @@ export function stepPlatforms(level, deltaSeconds) {
 
 export function movePlayer(player, level, input, deltaSeconds, options = {}) {
   const previousBottom = player.y + player.height;
-  const previousPlatform = level.platforms.find((platform) => platform.id === player.platformId);
+  const platforms = [...level.platforms, ...level.questionBlocks];
+  const previousPlatform = platforms.find((platform) => platform.id === player.platformId);
+  player.hitBlockId = null;
   if (player.grounded && previousPlatform?.kind === "moving") player.x += previousPlatform.dx;
 
   const direction = Number(input.right) - Number(input.left);
@@ -165,15 +291,34 @@ export function movePlayer(player, level, input, deltaSeconds, options = {}) {
   player.grounded = false;
   player.platformId = null;
 
+  const playerCenterX = player.x + player.width / 2;
   if (player.vy >= 0) {
-    for (const platform of level.platforms) {
+    for (const platform of platforms) {
       const overlapX = player.x + player.width > platform.x && player.x < platform.x + platform.width;
-      const crossedTop = previousBottom <= platform.y && player.y + player.height >= platform.y;
-      if (overlapX && crossedTop) {
-        player.y = platform.y - player.height;
+      if (!overlapX) continue;
+      const top = surfaceYAt(platform, playerCenterX);
+      const crossedTop = previousBottom <= top && player.y + player.height >= top;
+      const followingSlope = platform.kind === "slope" &&
+        Math.abs(previousBottom - top) <= 24 &&
+        (previousPlatform?.id === platform.id ||
+          Math.abs(previousBottom - platform.startY) <= 10);
+      if (crossedTop || followingSlope) {
+        player.y = top - player.height;
         player.vy = 0;
         player.grounded = true;
         player.platformId = platform.id;
+        break;
+      }
+    }
+  } else {
+    for (const block of level.questionBlocks) {
+      const overlapsX = player.x + player.width > block.x && player.x < block.x + block.width;
+      const crossedBottom = previousBottom - player.height >= block.y + block.height &&
+        player.y <= block.y + block.height;
+      if (overlapsX && crossedBottom) {
+        player.y = block.y + block.height;
+        player.vy = 0;
+        player.hitBlockId = block.id;
         break;
       }
     }

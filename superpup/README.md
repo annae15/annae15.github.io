@@ -2,7 +2,7 @@
 
 This is a browser platform game about Cotton, a white Bichon Frise on a journey from the United States, across the ocean, and into a European castle. An alien general is making genetically modified (GNM) cats and living bombs to send to Earth. The story is a starter outline and is meant to be expanded.
 
-The game uses plain JavaScript modules, HTML, CSS, and a canvas. It has no installed libraries, downloaded pictures, or sound files. Cotton, the enemies, and scenery are drawn from simple shapes for this beta.
+The game uses plain JavaScript modules, HTML, CSS, and a canvas. It has no installed libraries, downloaded pictures, or sound files. Cotton and the animals are drawn directly on the canvas with layered shapes, shading, and facial details.
 
 ## Play
 
@@ -49,16 +49,16 @@ There are 35 level modules:
 5. **The Castle (29–34):** a dark route toward the alien general.
 6. **Final Boss (35):** hit the alien general ten times. The general throws three grenades every five seconds; each hit removes two health.
 
-The levels use shared layouts and systems at this early stage. Their per-level JavaScript descriptions make it easier to replace or customize one level without rewriting the game engine.
+Levels use eight deterministic route patterns, mixed with each world's own hazards, enemies, and moving platforms. Routes include rolling hills, raised ridges, gaps, stepping-stone platforms, and cave passages with sloped entrances and exits. Coins, enemies, hazards, and goals follow the local terrain, and the camera dips to show Cotton's underground route.
 
 ## Game rules
 
-- **Movement and physics:** Cotton accelerates through a simple gravity-and-platform system. Raised platforms, moving ship platforms, and mud affect how the level feels. A long fall costs two health unless Air is active.
+- **Movement and physics:** Cotton accelerates through a gravity-and-platform system with walkable slopes. Raised platforms, moving ship platforms, and mud affect how the level feels. A long fall costs two health unless Air is active.
 - **Coins:** levels contain 60–70 coins. The total carries between levels; a coin already collected stays collected if you replay the level during the same visit.
 - **Health:** the Forest introduces 10 health, up to 15 maximum. Food bowls restore two. Health carries into the next level. If it reaches zero, the current level restarts with two health and Cotton loses his powerups.
 - **Enemies:** ordinary GNM cats and armored cats are defeated by jumping on them. Pistol shots cannot defeat armored cats. Touching a regular cat deals one health; armored cats also deal one. Touching a Spiky Collar Cat deals four, but jumping on one safely defeats it and awards two coins.
 - **Grenades:** a green grenade explodes on contact and deals four health. A black grenade deals one on contact; jumping on one sends it away with a five-second fuse, and its nearby explosion deals four.
-- **Powerups:** bump a `?` block from underneath to find Bark (push nearby enemies, two-second refill), Stand (15 seconds invulnerability, 30-second refill), Stomp (clear nearby enemies, 10-second refill), or Air (slow falling and prevent fall damage). Use `Ctrl` to activate the selected powerup; use `Alt` to pause and cycle through ones collected.
+- **Powerups:** bump a solid, standable `?` block from underneath to find Bark (push nearby enemies, two-second refill), Stand (15 seconds invulnerability, 30-second refill), Stomp (clear nearby enemies, 10-second refill), or Air (slow falling and prevent fall damage). Use `Ctrl` to activate the selected powerup; use `Alt` to pause and cycle through ones collected.
 - **Pistol and shop:** the pistol is hidden in a secret high nook in level 6. Cotton starts a level with 15 bullets once it is found. `Shift` equips it and `X` fires toward the nearest enemy in the direction Cotton faces. Buy ten extra bullets for 100 coins from the between-level panel.
 - **Factory:** walk into the glowing switch to shut down that level's machine before reaching the exit.
 - **Thorns:** touching thorns drains one health about once per second.
@@ -71,4 +71,4 @@ Try changing one small thing at a time, save, then refresh the page. A spelling 
 
 ## Beta notes
 
-This version uses temporary 2D shapes instead of the design document's future 3D-rendered sprites. It has no music or sound effects. Progress and collected coins are kept only while the page remains open; saved games can be added later. Level balance, artwork, and story details are expected to change.
+This version uses stylized 2D canvas illustrations instead of the design document's future 3D-rendered sprites. It has no music or sound effects. Progress and collected coins are kept only while the page remains open; saved games can be added later. Level balance, artwork, and story details are expected to change.
