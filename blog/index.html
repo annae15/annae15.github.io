@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Blog</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    body {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 2rem 1rem 4rem;
+      line-height: 1.6;
+    }
+
+    a {
+      color: inherit;
+    }
+
+    .back-link {
+      display: inline-block;
+      margin-bottom: 2rem;
+    }
+
+    h1 {
+      margin-bottom: 0.25rem;
+    }
+
+    .status {
+      color: #666;
+    }
+
+    .post-list {
+      list-style: none;
+      padding: 0;
+      margin: 2rem 0 0;
+    }
+
+    .post-list li {
+      border-top: 1px solid #aaa;
+      padding: 1.25rem 0;
+    }
+
+    .post-list li:last-child {
+      border-bottom: 1px solid #aaa;
+    }
+
+    .post-title {
+      font-size: 1.25rem;
+      font-weight: 700;
+      text-decoration-thickness: 1px;
+    }
+
+    .post-meta {
+      display: block;
+      margin-top: 0.2rem;
+      color: #666;
+      font-size: 0.9rem;
+    }
+
+    .post-preview {
+      margin: 0.65rem 0 0;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      .status,
+      .post-meta {
+        color: #bbb;
+      }
+
+      .post-list li,
+      .post-list li:last-child {
+        border-color: #555;
+      }
+    }
+  </style>
+</head>
+<body>
+  <a class="back-link" href="../">&larr; Home</a>
+  <main>
+    <h1>Blog</h1>
+    <p id="status" class="status" role="status">Loading articles&hellip;</p>
+    <ul id="post-list" class="post-list"></ul>
+  </main>
+
+  <script>
+    const owner = "annae15";
+    const repo = "annae15.github.io";
+    const postsUrl =
+      `https://api.github.com/repos/${owner}/${repo}/contents/blog/posts?ref=main`;
+
+    function sentencePreview(text, limit = 2) {
+      const cleanText = text
+        .replace(/<[^>]*>/g, " ")
+        .replace(/!\[([^\]]*)\]\([^)]*\)/g, "")
+        .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+        .replace(/[#>*_`~-]/g, "")
+        .replace(/\s+/g, " ")
+        .trim();
+
+      if (!cleanText) return "";
+
+      const matches = cleanText.match(/[^.!?]+(?:[.!?]+["')\]]?|$)/g) || [];
+      const sentences = matches.map((sentence) => sentence.trim()).filter(Boolean);
+
+      if (sentences.length >= limit) {
+        return sentences.slice(0, limit).join(" ");
+      }
+
+      return cleanText.slice(0, 260).trim();
+    }
+
+    function parseDateAndTitle(filename) {
+      const match = filename.match(/^(\d{4}-\d{2}-\d{2})-(.+)\.(html|md)$/i);
+      if (match) {
+        return {
+          date: match[1],
+          titleHint: match[2].replace(/[-_]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase())
+        };
+      }
+
+      return {
+        date: null,
+        titleHint: filename.replace(/\.(html|md)$/i, "").replace(/[-_]+/g, " ")
+      };
+    }
+
+    function extractHtmlMetadata(markup, titleHint) {
+      const document = new DOMParser().parseFromString(markup, "text/html");
+      const heading = document.querySelector("h1");
+      const title = (heading?.textContent || document.title || titleHint).trim();
+
+      document.querySelectorAll("script, style, nav, header, footer").forEach((node) => node.remove());
+      const articleText = document.querySelector("article, main")?.textContent ||
+        document.body?.textContent ||
+        "";
+
+      return { title, preview: sentencePreview(articleText) };
+    }
+
+    function extractMarkdownMetadata(markup, titleHint) {
+      const withoutFrontmatter = markup.replace(/^---\s*\n[\s\S]*?\n---\s*\n/, "");
+      const heading = withoutFrontmatter.match(/^#\s+(.+)$/m);
+      const title = heading ? heading[1].trim() : titleHint;
+      const paragraphs = withoutFrontmatter
+        .split(/\n\s*\n/)
+        .map((block) => block.trim())
+        .filter((block) => block && !/^#{1,6}\s/.test(block))
+        .join("\n");
+
+      return { title, preview: sentencePreview(paragraphs) };
+    }
+
+    function formatDate(dateString) {
+      if (!dateString) return "";
+      const date = new Date(`${dateString}T12:00:00`);
+      if (Number.isNaN(date.getTime())) return dateString;
+      return new Intl.DateTimeFormat(undefined, {
+        year: "numeric",
+        month: "long",
+        day: "numeric"
+      }).format(date);
+    }
+
+    async function loadPost(entry) {
+      const response = await fetch(entry.download_url);
+      if (!response.ok) throw new Error(`Could not read ${entry.name}`);
+      const markup = await response.text();
+      const extension = entry.name.toLowerCase().endsWith(".html") ? "html" : "md";
+      const { date, titleHint } = parseDateAndTitle(entry.name);
+      const metadata = extension === "html"
+        ? extractHtmlMetadata(markup, titleHint)
+        : extractMarkdownMetadata(markup, titleHint);
+      const href = extension === "html"
+        ? `posts/${encodeURIComponent(entry.name)}`
+        : `post.html?file=${encodeURIComponent(entry.name)}`;
+
+      return {
+        name: entry.name,
+        date,
+        title: metadata.title,
+        preview: metadata.preview,
+        href
+      };
+    }
+
+    async function loadPosts() {
+      const status = document.querySelector("#status");
+      const list = document.querySelector("#post-list");
+
+      try {
+        const response = await fetch(postsUrl, {
+          headers: { Accept: "application/vnd.github+json" }
+        });
+        if (!response.ok) throw new Error(`GitHub API returned ${response.status}`);
+
+        const entries = await response.json();
+        const supportedEntries = entries.filter((entry) =>
+          entry.type === "file" &&
+          /\.(html|md)$/i.test(entry.name)
+        );
+
+        if (!supportedEntries.length) {
+          status.textContent = "No articles yet.";
+          return;
+        }
+
+        const loadedPosts = await Promise.allSettled(supportedEntries.map(loadPost));
+        const posts = loadedPosts
+          .filter((result) => result.status === "fulfilled")
+          .map((result) => result.value);
+
+        if (!posts.length) {
+          status.textContent = "No articles could be loaded.";
+          return;
+        }
+        posts.sort((a, b) => {
+          if (a.date && b.date) return b.date.localeCompare(a.date);
+          if (a.date) return -1;
+          if (b.date) return 1;
+          return a.title.localeCompare(b.title);
+        });
+
+        status.hidden = true;
+        posts.forEach((post) => {
+          const item = document.createElement("li");
+          const titleLink = document.createElement("a");
+          titleLink.className = "post-title";
+          titleLink.href = post.href;
+          titleLink.textContent = post.title;
+
+          item.append(titleLink);
+
+          if (post.date) {
+            const meta = document.createElement("time");
+            meta.className = "post-meta";
+            meta.dateTime = post.date;
+            meta.textContent = formatDate(post.date);
+            item.append(meta);
+          }
+
+          if (post.preview) {
+            const preview = document.createElement("p");
+            preview.className = "post-preview";
+            preview.textContent = post.preview;
+            item.append(preview);
+          }
+
+          list.append(item);
+        });
+      } catch (error) {
+        status.textContent = "The articles could not be loaded. Please try again later.";
+        console.error(error);
+      }
+    }
+
+    loadPosts();
+  </script>
+</body>
+</html>
