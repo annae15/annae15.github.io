@@ -164,7 +164,7 @@ function restartAfterDeath() {
   game.cooldowns = { Bark: 0, Stand: 0, Stomp: 0 };
   startLevel(game.levelNumber);
   game.health = 2;
-  statusMessage.textContent = "Cotton caught his breath and has 2 health. Try the level again!";
+  statusMessage.textContent = "Cotton caught her breath and has 2 health. Try the level again!";
 }
 
 function damage(amount, reason) {
@@ -242,7 +242,7 @@ function activatePowerup() {
 function buyAmmo() {
   if (!game.pistolUnlocked) return;
   if (game.coins < 100) {
-    overlayMessage.textContent = `Cotton has ${game.coins} coins. He needs 100 to buy 10 bullets.`;
+    overlayMessage.textContent = `Cotton has ${game.coins} coins. She needs 100 to buy 10 bullets.`;
     return;
   }
   game.coins -= 100;
@@ -440,7 +440,7 @@ function finishLevel(finalVictory = false) {
   overlayTitle.textContent = finalVictory ? "Earth is safe!" : `Level ${game.levelNumber} complete!`;
   overlayMessage.textContent = finalVictory
     ? "Cotton defeated the alien general. What a brave pup!"
-    : `${game.level.title} is behind him. Cotton collected ${game.level.coins.filter((coin) => coin.collected).length} coins.`;
+    : `${game.level.title} is behind her. Cotton collected ${game.level.coins.filter((coin) => coin.collected).length} coins.`;
   shopButton.hidden = !game.pistolUnlocked || game.coins < 100;
   resumeButton.hidden = true;
   overlayMapButton.hidden = false;
@@ -594,10 +594,10 @@ function drawCotton() {
   context.ellipse(4, -height * 0.76, 7, 6, 0.25, 0, Math.PI * 2);
   context.ellipse(16, -height * 0.68, 6, 7, 0.45, 0, Math.PI * 2);
   context.fill();
-  context.fillStyle = "#d7c2ba";
+  context.fillStyle = "#e8e2d8";
   context.beginPath();
-  context.ellipse(8, -height * 0.63, 5.5, 9, -0.3, 0, Math.PI * 2);
-  context.ellipse(20, -height * 0.65, 5, 8, 0.28, 0, Math.PI * 2);
+  context.ellipse(7, -height * 0.61, 5.5, 9, -0.3, 0, Math.PI * 2);
+  context.ellipse(20, -height * 0.63, 5, 8, 0.28, 0, Math.PI * 2);
   context.fill();
 
   context.strokeStyle = "#cfcac0";
@@ -625,34 +625,40 @@ function drawCotton() {
   context.stroke();
   context.fillStyle = fur;
   context.beginPath();
-  context.arc(1, -height + 7, 8, 0, Math.PI * 2);
-  context.arc(12, -height + 3, 8, 0, Math.PI * 2);
-  context.arc(23, -height + 7, 8, 0, Math.PI * 2);
+  context.arc(0, -height + 9, 8, 0, Math.PI * 2);
+  context.arc(7, -height + 4, 8, 0, Math.PI * 2);
+  context.arc(16, -height + 3, 9, 0, Math.PI * 2);
+  context.arc(24, -height + 8, 8, 0, Math.PI * 2);
   context.fill();
-  context.fillStyle = "#a58b80";
+  context.strokeStyle = "#e2ddd4";
+  context.lineWidth = 0.8;
   context.beginPath();
-  context.ellipse(19, -height + 18, 3.1, 2.2, 0, 0, Math.PI * 2);
-  context.fill();
+  context.arc(2, -height + 9, 4, 0.1, 2.2);
+  context.arc(13, -height + 7, 4, 0.2, 2.3);
+  context.arc(22, -height + 13, 4, 0.2, 2.4);
+  context.stroke();
   context.fillStyle = "#191c20";
   context.beginPath();
-  context.ellipse(25, -height + 26, 3.2, 2.5, 0, 0, Math.PI * 2);
+  context.ellipse(23, -height + 24, 2.5, 2.7, 0, 0, Math.PI * 2);
   context.fill();
   context.fillStyle = "#fff";
   context.beginPath();
-  context.arc(26, -height + 27, 0.9, 0, Math.PI * 2);
+  context.arc(23.8, -height + 24, 0.8, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = "#f5f1e9";
+  context.beginPath();
+  context.ellipse(27, -height + 29, 5.5, 4, 0, 0, Math.PI * 2);
+  context.ellipse(21, -height + 30, 4, 3.5, 0, 0, Math.PI * 2);
   context.fill();
   context.fillStyle = "#171717";
   context.beginPath();
-  context.moveTo(31, -height + 30);
-  context.lineTo(36, -height + 28);
-  context.lineTo(32, -height + 34);
-  context.closePath();
+  context.ellipse(32, -height + 29, 3.7, 3, 0, 0, Math.PI * 2);
   context.fill();
   context.strokeStyle = "#776c65";
   context.lineWidth = 0.8;
   context.beginPath();
-  context.moveTo(30, -height + 35);
-  context.quadraticCurveTo(27, -height + 39, 23, -height + 36);
+  context.moveTo(30, -height + 32);
+  context.quadraticCurveTo(27, -height + 36, 24, -height + 33);
   context.stroke();
   context.strokeStyle = "#fff";
   context.lineWidth = 2.2;
