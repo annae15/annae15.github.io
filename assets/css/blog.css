@@ -1,7 +1,12 @@
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
+  --color-background: #e6e6fa;
+  --color-button: #00ffff;
+  --color-accent: #99ff99;
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #23344b;
+  background: var(--color-background);
 }
 
 body {
@@ -9,6 +14,7 @@ body {
   margin: 0 auto;
   padding: 2rem 1rem 4rem;
   line-height: 1.6;
+  background: var(--color-background);
 }
 
 a {
@@ -16,8 +22,18 @@ a {
 }
 
 .back-link {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 9999px;
+  padding: 0.5rem 1rem;
+  color: #23344b;
+  background: var(--color-button);
+  text-decoration: none;
   margin-bottom: 2rem;
+}
+
+.back-link:hover {
+  background: var(--color-accent);
 }
 
 h1 {
@@ -25,7 +41,7 @@ h1 {
 }
 
 .status {
-  color: #666;
+  color: #536174;
 }
 
 .post-list {
@@ -35,12 +51,12 @@ h1 {
 }
 
 .post-list li {
-  border-top: 1px solid #aaa;
+  border-top: 1px solid var(--color-accent);
   padding: 1.25rem 0;
 }
 
 .post-list li:last-child {
-  border-bottom: 1px solid #aaa;
+  border-bottom: 1px solid var(--color-accent);
 }
 
 .post-title {
@@ -52,7 +68,7 @@ h1 {
 .post-meta {
   display: block;
   margin-top: 0.2rem;
-  color: #666;
+  color: #536174;
   font-size: 0.9rem;
 }
 
@@ -72,7 +88,7 @@ article img {
 pre {
   overflow-x: auto;
   padding: 1rem;
-  border: 1px solid #aaa;
+  border: 1px solid var(--color-accent);
 }
 
 code {
@@ -82,17 +98,5 @@ code {
 blockquote {
   margin-left: 0;
   padding-left: 1rem;
-  border-left: 3px solid #aaa;
-}
-
-@media (prefers-color-scheme: dark) {
-  .status,
-  .post-meta {
-    color: #bbb;
-  }
-
-  .post-list li,
-  .post-list li:last-child {
-    border-color: #555;
-  }
+  border-left: 3px solid var(--color-accent);
 }

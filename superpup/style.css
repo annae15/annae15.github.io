@@ -4,9 +4,12 @@
 
 :root {
   color-scheme: light;
+  --color-background: #e6e6fa;
+  --color-button: #00ffff;
+  --color-accent: #99ff99;
   font-family: "Trebuchet MS", Arial, sans-serif;
   color: #23344b;
-  background: #eaf5fb;
+  background: var(--color-background);
 }
 
 body {
@@ -14,7 +17,7 @@ body {
   min-height: 100vh;
   margin: 0;
   padding: 28px 14px;
-  background: radial-gradient(ellipse at top, #fff 0, #eaf5fb 65%);
+  background: var(--color-background);
 }
 
 .game-shell {
@@ -81,15 +84,15 @@ button {
   border: 0;
   border-radius: 999px;
   padding: 9px 15px;
-  color: #fff;
-  background: #527b65;
+  color: #23344b;
+  background: var(--color-button);
   cursor: pointer;
   font: inherit;
   font-weight: 700;
 }
 
 button:hover:not(:disabled) {
-  background: #3e654f;
+  background: var(--color-accent);
 }
 
 button:disabled {
@@ -100,7 +103,7 @@ button:disabled {
 button:focus-visible,
 a:focus-visible,
 canvas:focus-visible {
-  outline: 3px solid #e8a43a;
+  outline: 3px solid var(--color-accent);
   outline-offset: 3px;
 }
 
@@ -120,7 +123,7 @@ canvas {
   grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
   gap: 18px;
   padding: 20px;
-  background: linear-gradient(145deg, #d9f3ff, #fff9e7);
+  background: linear-gradient(145deg, var(--color-background), var(--color-accent));
 }
 
 .story-card,
@@ -158,7 +161,7 @@ canvas {
 .level-map button {
   min-height: 38px;
   padding: 4px;
-  border-radius: 10px;
+  border-radius: 999px;
 }
 
 .level-map button.locked {
