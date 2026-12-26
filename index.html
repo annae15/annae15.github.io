@@ -3,8 +3,18 @@
 <head>
   <link rel="stylesheet" href="assets/css/main.css">
   <style>
-    html { background: url("assets/images/Cotton_on_couch.jpg") center / cover fixed; }
-    body { background: transparent; }
+    body {
+      background: transparent;
+      isolation: isolate;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      background: url("/assets/images/Cotton_on_couch.jpg") center / cover no-repeat;
+    }
   </style>
   <title>Anna C</title>
 </head>
